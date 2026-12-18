@@ -190,8 +190,12 @@ to the working folder) and hit a few routes:
 ```bash
 cd apps/api && (set -a; source .env; set +a; RUN_JOBS=false PORT=20077 ./server &)
 curl -s localhost:20077/api/ping; curl -s -o /dev/null -w '%{http_code}\n' localhost:20077/api/auth/ok
+curl -s -o /dev/null -w '%{http_code}\n' 'localhost:20077/?error=x'   # must be 200: the app shell
 pkill -x server; cd -
 ```
+Check `/` too. The browser QA in step 8 uses the Vite dev server, so it never sees how
+the API serves the app shell. elysia 1.4.31 and `@elysiajs/static` 1.4.12 made `/`
+answer 404 there; the page still rendered, so only the status showed it.
 
 ## 5. Rust / Tauri (apps/app/src-tauri) — outside the JS fan-out
 
