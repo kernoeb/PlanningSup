@@ -1,7 +1,18 @@
-import { afterEach, describe, expect, it, mock } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, it, mock } from 'bun:test'
+
+import { installApiDbMock } from './helpers/api-db-mock'
 
 describe('plannings-backfill job', () => {
+  let realBackup: Record<string, unknown> = {}
+
+  beforeAll(async () => {
+    installApiDbMock()
+    realBackup = { ...(await import('@api/utils/plannings-backup')) }
+  })
+
+  // mock.restore() does not undo mock.module(): put the real module back, or later test files get the fake.
   afterEach(() => {
+    mock.module('@api/utils/plannings-backup', () => realBackup)
     mock.restore()
   })
 
@@ -9,6 +20,7 @@ describe('plannings-backfill job', () => {
     const enqueued: Array<{ ids: string[], priority: number }> = []
 
     mock.module('@api/utils/plannings-backup', () => ({
+      ...realBackup,
       enqueuePlanningRefreshBatch: async (ids: string[], priority: number) => {
         enqueued.push({ ids, priority })
       },
@@ -56,6 +68,7 @@ describe('plannings-backfill job', () => {
     const enqueued: Array<{ ids: string[], priority: number }> = []
 
     mock.module('@api/utils/plannings-backup', () => ({
+      ...realBackup,
       enqueuePlanningRefreshBatch: async (ids: string[], priority: number) => {
         enqueued.push({ ids, priority })
       },
