@@ -88,16 +88,15 @@ if (config.isProduction) {
   const indexHtmlSeoContent = rewriteIndexHtmlSeoMeta(indexHtmlContent, config.publicOrigin)
   logger.info(`Prepared SEO index.html (${indexHtmlSeoContent.length} bytes)`)
 
-  app.get('/', ({ set }) => {
-    set.headers['Content-Type'] = 'text/html; charset=utf-8'
-    set.headers['Cache-Control'] = 'no-cache'
-    return indexHtmlSeoContent
-  })
-
-  app.get('/index.html', ({ set }) => {
-    set.headers['Content-Type'] = 'text/html; charset=utf-8'
-    set.headers['Cache-Control'] = 'no-cache'
-    return indexHtmlSeoContent
+  // In onRequest, before routing: since elysia 1.4.31 and @elysiajs/static 1.4.12,
+  // the static plugin's '/' wildcard wins over a plain app.get('/') and answers 404.
+  app.onRequest(({ request }) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return
+    const { pathname } = new URL(request.url)
+    if (pathname !== '/' && pathname !== '/index.html') return
+    return new Response(request.method === 'HEAD' ? null : indexHtmlSeoContent, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
+    })
   })
 
   // Serve the service worker with no-cache so clients always check for updates.
