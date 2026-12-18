@@ -11,12 +11,12 @@
   },
   "dependencies": {
     "@better-auth/passkey": "catalog:",
-    "@tauri-apps/plugin-http": "2.8.3",
+    "@tauri-apps/plugin-http": "2.10.0",
     "elysia": "catalog:"
   },
   "devDependencies": {
     "@elysiajs/eden": "catalog:",
-    "@tauri-apps/api": "2.12.4",
+    "@tauri-apps/api": "2.13.0",
     "better-auth": "catalog:",
     "config": "workspace:*",
     "typescript": "catalog:dev"
