@@ -40,6 +40,10 @@ services:
       AUTH_ENABLED: 'true'
       # BetterAuth secret (required for auth to work)
       BETTER_AUTH_SECRET: 'test-secret-for-integration-tests-only-do-not-use-in-production'
+      # Test account for the integration tests (see apps/api/src/config/test-login.ts)
+      AUTH_TEST_PASSWORD_LOGIN: 'true'
+      AUTH_TEST_EMAIL: 'test-account@example.test'
+      AUTH_TEST_PASSWORD: 'integration-test-password'
       # Dummy OAuth credentials (routes will be mounted but OAuth won't work without real creds)
       DISCORD_CLIENT_ID: 'test-discord-client-id'
       DISCORD_CLIENT_SECRET: 'test-discord-client-secret'

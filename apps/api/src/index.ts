@@ -30,6 +30,11 @@ process.on('SIGTERM', onExit)
 await initDb(db).then(() => {
   jobs.start(db)
 })
+if (config.auth.testPasswordLogin.enabled) {
+  // Loaded lazily like in api.ts: reflect-metadata must come before auth.ts and tsyringe.
+  await import('reflect-metadata')
+  await (await import('@api/utils/auth-test-login')).ensureTestPasswordAccount()
+}
 
 const commitSha = await Bun.file(path.join(process.cwd(), 'commit_sha')).text().catch(() => '')
 
