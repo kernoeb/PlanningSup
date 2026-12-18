@@ -27,7 +27,9 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     actionTimeout: 10000, // Reduced from 15s
     navigationTimeout: 20000, // Reduced from 30s
-    serviceWorkers: 'allow', // Enable service worker support for PWA testing
+    // An active service worker fetches the API itself, so page.route mocks stop applying
+    // and tests see real data at random. No test needs the service worker.
+    serviceWorkers: 'block',
   },
   // Optimized browser projects - focus on Chrome for speed
   projects: [

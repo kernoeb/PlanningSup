@@ -151,4 +151,51 @@ test.describe('PlanningSup E2E', () => {
       await expect(page.locator('#planningsup-app')).toBeVisible()
     })
   })
+
+  // Toggling weekends with no planning selected called the calendar plugin before any calendar existed.
+  test('weekends toggle works with and without a planning', async ({ page }) => {
+    const typeErrors: string[] = []
+    page.on('pageerror', e => typeErrors.push(e.message))
+    page.on('console', (m) => {
+      if (m.type() === 'error' && m.text().includes('TypeError')) typeErrors.push(m.text())
+    })
+
+    const helper = createOptimizedHelper(page)
+    await helper.fastSetup()
+    const weekendToggle = page.locator('input[aria-describedby="show-weekends-desc"]')
+    const openSettings = async () => {
+      await page.locator('#user-menu-trigger').click()
+      await page.locator('#settings-button').click()
+      await expect(weekendToggle).toBeVisible()
+    }
+    const closeSettings = () => page.keyboard.press('Escape')
+
+    await test.step('No planning selected', async () => {
+      await openSettings()
+      await weekendToggle.click()
+      await weekendToggle.click()
+      await closeSettings()
+      expect(typeErrors).toEqual([])
+    })
+
+    await test.step('With a planning, the week view shows 5 or 7 days', async () => {
+      await helper.openPlanningPicker()
+      await page.fill('#planning-search-input', 'Group A')
+      await helper.selectPlanning('Group A')
+      await helper.verifyCalendar()
+      if (!helper.device.isDesktop()) return
+
+      const days = page.locator('.sx__week-grid__date')
+      await expect(days).toHaveCount(5)
+      await openSettings()
+      await weekendToggle.click()
+      await closeSettings()
+      await expect(days).toHaveCount(7)
+      await openSettings()
+      await weekendToggle.click()
+      await closeSettings()
+      await expect(days).toHaveCount(5)
+      expect(typeErrors).toEqual([])
+    })
+  })
 })
