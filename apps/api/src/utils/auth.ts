@@ -43,6 +43,10 @@ function createAuth() {
     user: {
       additionalFields: userAdditionalFields,
     },
+    // Only for the test account (see auth-test-login.ts): nobody can sign up with a password.
+    ...(config.auth.testPasswordLogin.enabled
+      ? { emailAndPassword: { enabled: true, disableSignUp: true } }
+      : {}),
     databaseHooks: {
       user: {
         // Each client sends the whole prefsMeta from a possibly stale session.

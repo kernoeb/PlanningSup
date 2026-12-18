@@ -353,6 +353,9 @@ jobs:
             -e RUN_JOBS=false \
             -e AUTH_ENABLED=true \
             -e BETTER_AUTH_SECRET="test-secret-for-ci-only-do-not-use-in-production" \
+            -e AUTH_TEST_PASSWORD_LOGIN=true \
+            -e AUTH_TEST_EMAIL="test-account@example.test" \
+            -e AUTH_TEST_PASSWORD="integration-test-password" \
             -e DISCORD_CLIENT_ID="test-discord-client-id" \
             -e DISCORD_CLIENT_SECRET="test-discord-client-secret" \
             -e GITHUB_CLIENT_ID="test-github-client-id" \
@@ -379,7 +382,7 @@ jobs:
           echo "✅ AUTH_ENABLED=true confirmed"
 
       - name: Run auth-enabled integration tests
-        run: BASE_URL=http://localhost:20001 BETTER_AUTH_SECRET="test-secret-for-ci-only-do-not-use-in-production" bun test test/integration/auth.routes.enabled.test.ts --timeout 30000
+        run: BASE_URL=http://localhost:20001 bun test test/integration/auth.routes.enabled.test.ts --timeout 30000
 
       - name: Show logs on failure
         if: failure()

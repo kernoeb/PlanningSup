@@ -1,4 +1,5 @@
 import { env } from './env'
+import { checkTestPasswordLogin } from './test-login'
 
 function parseDonationLinks(raw: string | undefined): { name: string, url: string }[] | undefined {
   if (!raw) return undefined
@@ -64,6 +65,12 @@ function getConfig() {
         clientId: env('GITHUB_CLIENT_ID'),
         clientSecret: env('GITHUB_CLIENT_SECRET'),
       },
+      // Email and password sign-in for one test account, for tests on dev and CI only.
+      testPasswordLogin: {
+        enabled: env('AUTH_TEST_PASSWORD_LOGIN', { default: false }),
+        email: env('AUTH_TEST_EMAIL'),
+        password: env('AUTH_TEST_PASSWORD'),
+      },
     },
 
     // ICS feeds (/api/ics)
@@ -100,6 +107,12 @@ if (config.firefoxExtensionId && !/^[a-z0-9-]+$/.test(config.firefoxExtensionId)
 
 if (config.ics.cacheTtl < 0) throw new Error('ICS_CACHE_TTL must be positive or 0')
 if (config.ics.rateLimit < 0) throw new Error('ICS_RATE_LIMIT must be positive or 0')
+
+checkTestPasswordLogin({
+  ...config.auth.testPasswordLogin,
+  authEnabled: config.authEnabled,
+  publicOrigin: config.publicOrigin,
+})
 
 if (config.isProduction) {
   // if (STRICT_MODE && config.globalAPIKey === DEFAULT_GLOBAL_API_KEY) {
