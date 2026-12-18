@@ -32,3 +32,29 @@ export async function mergePrefsMeta(db: Database, userId: string, incoming: str
     where ${user.id} = ${userId}
   `)
 }
+
+export interface HookContext { context: { session?: { user?: { id?: string } } | null } }
+
+/**
+ * better-auth user update hooks for `prefsMeta`. `before` takes it out of the row update,
+ * and `after` merges it only once that update has succeeded, so a stamp never gets ahead of its value.
+ */
+export function createPrefsMetaHooks(merge: (userId: string, incoming: string) => Promise<void>) {
+  const pending = new WeakMap<object, { userId: string, incoming: string }>()
+
+  return {
+    async before(data: Record<string, unknown>, ctx: HookContext | null) {
+      const userId = ctx?.context.session?.user?.id
+      if (!ctx || !userId || typeof data.prefsMeta !== 'string') return
+      pending.set(ctx, { userId, incoming: data.prefsMeta })
+      // better-auth spreads this over the original data, so the key must be set, not omitted.
+      return { data: { ...data, prefsMeta: undefined } }
+    },
+    async after(_user: unknown, ctx: HookContext | null) {
+      const job = ctx ? pending.get(ctx) : undefined
+      if (!ctx || !job) return
+      pending.delete(ctx)
+      await merge(job.userId, job.incoming)
+    },
+  }
+}
