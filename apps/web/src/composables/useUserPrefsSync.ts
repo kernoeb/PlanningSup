@@ -153,7 +153,7 @@ function userPrefsSync() {
 
     // --- Core Sync Logic ---
 
-    const pushToServer = async (value: T) => {
+    const pushNow = async (value: T) => {
       if (!isAuthEnabled()) return
       if (!userId.value) return // Safeguard against calls when logged out.
 
@@ -176,6 +176,14 @@ function userPrefsSync() {
         // Roll back optimistic sync so the next change can retry
         lastSynced.value = null
       }
+    }
+
+    // One request at a time per key: two in flight can reach the server out of order.
+    let pushChain: Promise<void> = Promise.resolve()
+    const pushToServer = (value: T): Promise<void> => {
+      const run = pushChain.then(() => pushNow(value))
+      pushChain = run.catch(() => {})
+      return run
     }
 
     const onSessionReady = async () => {
