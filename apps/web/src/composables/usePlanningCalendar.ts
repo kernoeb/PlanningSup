@@ -314,7 +314,9 @@ export function usePlanningCalendar(options: {
   })
 
   // Update calendar when the number of days in week view changes
+  // No calendar yet (no planning selected): the plugin has no app, and createCalendar reads the setting later.
   watch(() => settings.weekNDays.value, () => {
+    if (!calendarApp.value) return
     calendarControls.setWeekOptions(getWeekOptions())
   })
 
