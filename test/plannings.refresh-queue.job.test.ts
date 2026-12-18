@@ -24,10 +24,13 @@ describe('plannings-refresh-queue job', () => {
     },
   ]
 
-  function createFakeDb(executeRows: Array<{ planningFullId: string, attempts: number, priority: number }>) {
+  function createFakeDb(
+    executeRows: Array<{ planningFullId: string, attempts: number, priority: number }>,
+    options: { rerequestedDuringFetch?: boolean } = {},
+  ) {
     const calls: {
       deleted: string[]
-      updated: Array<{ id: string, lastError?: string }>
+      updated: Array<{ id: string, lastError?: string | null, attempts?: number }>
       stateUpserts: Array<{ id: string, lastFailureKind?: string | null, lastError?: string | null, disabledUntilSql?: string | null }>
     } = { deleted: [], updated: [], stateUpserts: [] }
 
@@ -41,8 +44,18 @@ describe('plannings-refresh-queue job', () => {
       delete(_table: any) {
         return {
           where() {
-            calls.deleted.push(fullId)
-            return Promise.resolve([])
+            return {
+              then(onFulfilled: any, onRejected: any) {
+                calls.deleted.push(fullId)
+                return Promise.resolve([]).then(onFulfilled, onRejected)
+              },
+              // Only the success path deletes conditionally (requested_at <= locked_at).
+              returning() {
+                if (options.rerequestedDuringFetch) return Promise.resolve([])
+                calls.deleted.push(fullId)
+                return Promise.resolve([{ planningFullId: fullId }])
+              },
+            }
           },
         }
       },
@@ -51,7 +64,7 @@ describe('plannings-refresh-queue job', () => {
           set(values: any) {
             return {
               where() {
-                calls.updated.push({ id: fullId, lastError: values.lastError })
+                calls.updated.push({ id: fullId, lastError: values.lastError, ...('attempts' in values ? { attempts: values.attempts } : {}) })
                 return Promise.resolve([])
               },
             }
@@ -117,6 +130,26 @@ describe('plannings-refresh-queue job', () => {
     expect(calls.deleted).toEqual([fullId])
     expect(calls.updated).toEqual([])
     expect(calls.stateUpserts.length).toBeGreaterThan(0)
+  })
+
+  // Trace found by TLA-ts: a refresh requested while the worker fetches must not be dropped.
+  it('keeps the row when a refresh was requested during the fetch', async () => {
+    const { fakeDb, calls } = createFakeDb([{ planningFullId: fullId, attempts: 1, priority: 10 }], { rerequestedDuringFetch: true })
+
+    const { drainRefreshQueue } = await import('@api/jobs/plannings-refresh-queue')
+    const totals = await drainRefreshQueue(fakeDb, {
+      planningUrlById: new Map([[fullId, url]]),
+      async fetchEvents() {
+        return { events: sampleEvents, failure: null }
+      },
+      async upsertPlanningBackup() {
+        return { changed: true, nbEvents: 1 }
+      },
+    })
+
+    expect(calls.deleted).toEqual([])
+    expect(calls.updated).toEqual([{ id: fullId, lastError: null, attempts: 0 }])
+    expect(totals).toMatchObject({ picked: 1, deleted: 0, requeued: 1 })
   })
 
   it('backs off and keeps row when network fetch fails', async () => {

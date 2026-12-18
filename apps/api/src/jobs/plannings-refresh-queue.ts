@@ -59,7 +59,7 @@ export async function drainRefreshQueue(db: Database, deps: {
 }) {
   const { planningsRefreshQueueTable } = await import('@api/db/schemas/plannings')
   const { planningsRefreshStateTable } = await import('@api/db/schemas/plannings')
-  const { eq, sql } = await import('drizzle-orm')
+  const { and, eq, lte, sql } = await import('drizzle-orm')
 
   const batchSize = options?.batchSize ?? DEFAULT_BATCH_SIZE
   const maxRuntimeMs = options?.maxRuntimeMs ?? DEFAULT_MAX_RUNTIME_MS
@@ -249,8 +249,23 @@ export async function drainRefreshQueue(db: Database, deps: {
           }
 
           await deps.upsertPlanningBackup(db, row.planningFullId, events)
-          await db.delete(planningsRefreshQueueTable).where(eq(planningsRefreshQueueTable.planningFullId, row.planningFullId))
-          totals.deleted++
+          // A request made during the fetch moved requested_at past locked_at: keep the row for it.
+          const removed = await db
+            .delete(planningsRefreshQueueTable)
+            .where(and(
+              eq(planningsRefreshQueueTable.planningFullId, row.planningFullId),
+              lte(planningsRefreshQueueTable.requestedAt, planningsRefreshQueueTable.lockedAt),
+            ))
+            .returning({ planningFullId: planningsRefreshQueueTable.planningFullId })
+          if (removed.length > 0) {
+            totals.deleted++
+          } else {
+            await db
+              .update(planningsRefreshQueueTable)
+              .set({ lockedAt: null, lockOwner: null, attempts: 0, lastError: null })
+              .where(eq(planningsRefreshQueueTable.planningFullId, row.planningFullId))
+            totals.requeued++
+          }
           await db
             .insert(planningsRefreshStateTable)
             .values({

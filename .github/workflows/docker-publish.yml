@@ -119,7 +119,13 @@ jobs:
       - name: Read Bun version
         id: bun_version
         run: |
-          echo "version=$(cat .bun-version)" >> $GITHUB_OUTPUT
+          version="$(cat .bun-version)"
+          # Dokploy dev builds without --build-arg, so the Dockerfile default must match too.
+          if ! grep -qx "ARG BUN_VERSION=${version}" Dockerfile; then
+            echo "::error file=Dockerfile::ARG BUN_VERSION must match .bun-version (${version})"
+            exit 1
+          fi
+          echo "version=${version}" >> $GITHUB_OUTPUT
 
       - name: Extract Docker metadata
         id: meta
@@ -373,7 +379,7 @@ jobs:
           echo "✅ AUTH_ENABLED=true confirmed"
 
       - name: Run auth-enabled integration tests
-        run: BASE_URL=http://localhost:20001 bun test test/integration/auth.routes.enabled.test.ts --timeout 30000
+        run: BASE_URL=http://localhost:20001 BETTER_AUTH_SECRET="test-secret-for-ci-only-do-not-use-in-production" bun test test/integration/auth.routes.enabled.test.ts --timeout 30000
 
       - name: Show logs on failure
         if: failure()

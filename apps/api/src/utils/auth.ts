@@ -12,6 +12,7 @@ import { customSession } from 'better-auth/plugins'
 import { and, eq, ne } from 'drizzle-orm'
 import * as z from 'zod'
 import { userAdditionalFields } from './auth-fields'
+import { createPrefsMetaHooks, mergePrefsMeta } from './prefs-meta'
 
 function createAuth() {
   // Skip BetterAuth initialization entirely when auth is disabled
@@ -41,6 +42,13 @@ function createAuth() {
     }),
     user: {
       additionalFields: userAdditionalFields,
+    },
+    databaseHooks: {
+      user: {
+        // Each client sends the whole prefsMeta from a possibly stale session.
+        // Merge it in SQL so a concurrent push cannot roll another key's stamp back.
+        update: createPrefsMetaHooks((userId, incoming) => mergePrefsMeta(db, userId, incoming)),
+      },
     },
     session: {
       // expires in 30 days

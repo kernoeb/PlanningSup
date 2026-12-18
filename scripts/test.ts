@@ -2,6 +2,9 @@
 
 import { $ } from "bun";
 
+// Build the test image with the same Bun as CI and local dev.
+process.env.BUN_VERSION ??= (await Bun.file(".bun-version").text()).trim();
+
 // Types for configuration
 interface TestConfig {
   safari: boolean;

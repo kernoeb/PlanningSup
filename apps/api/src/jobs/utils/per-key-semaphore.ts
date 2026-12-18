@@ -21,19 +21,23 @@ export function createPerKeySemaphore<TKey extends string>(maxConcurrent: number
 
     const d = deferred<void>()
     entry.waiters.push(d)
+    // release() hands its slot over, so `active` already counts this caller.
     await d.promise
-    entry.active++
   }
 
   function release(key: TKey) {
     const entry = state.get(key)
     if (!entry) return
 
-    entry.active = Math.max(0, entry.active - 1)
     const next = entry.waiters.shift()
-    if (next) next.resolve()
+    if (next) {
+      // Keep the slot taken until the waiter resumes, so no other caller can slip in.
+      next.resolve()
+      return
+    }
 
-    if (entry.active === 0 && entry.waiters.length === 0) {
+    entry.active = Math.max(0, entry.active - 1)
+    if (entry.active === 0) {
       state.delete(key)
     }
   }

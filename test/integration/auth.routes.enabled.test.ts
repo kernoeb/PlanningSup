@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
+import { SQL } from 'bun'
 
 /**
  * Integration tests for auth routes when AUTH_ENABLED=true.
@@ -17,6 +18,19 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
  */
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:20001'
+// Defaults match docker-compose.test-auth.yml; CI passes its own values.
+const AUTH_SECRET = process.env.BETTER_AUTH_SECRET || 'test-secret-for-integration-tests-only-do-not-use-in-production'
+const AUTH_DATABASE_URL = process.env.AUTH_DATABASE_URL || 'postgresql://testuser:testpass@localhost:5434/planningsup_test_auth'
+
+// Same format as better-call's signCookieValue. Sent under both names: the server adds
+// the __Secure- prefix only in some setups.
+async function signedSessionCookie(token: string) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(AUTH_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(token))
+  const base64 = btoa(String.fromCharCode(...new Uint8Array(signature)))
+  const value = encodeURIComponent(`${token}.${base64}`)
+  return `__Secure-better-auth.session_token=${value}; better-auth.session_token=${value}`
+}
 
 // Setup: wait for the auth-enabled test server to be ready
 beforeAll(async () => {
@@ -246,6 +260,49 @@ describe('Auth routes (enabled)', () => {
         const body = await res.json()
         expect(body).toHaveProperty('error', 'NOT_FOUND')
         expect(body).toHaveProperty('message', 'Route not found')
+      }
+    })
+  })
+
+  // Trace found by TLA-ts: two pushes built from the same session each carried
+  // the other key's old stamp, and the last one rolled that stamp back.
+  describe('Preference timestamps (prefsMeta)', () => {
+    it('keeps both stamps when 2 keys are pushed at the same time', async () => {
+      const db = new SQL(AUTH_DATABASE_URL)
+      const id = `prefs-meta-${crypto.randomUUID()}`
+      const token = `token-${crypto.randomUUID()}`
+      try {
+        await db`insert into "user" (id, name, email, email_verified, created_at, updated_at, prefs_meta)
+          values (${id}, 'Test', ${`${id}@example.test`}, true, now(), now(), ${JSON.stringify({ theme: 1, colors: 1 })})`
+        await db`insert into session (id, token, user_id, expires_at, created_at, updated_at)
+          values (${id}, ${token}, ${id}, now() + interval '1 day', now(), now())`
+
+        const cookie = await signedSessionCookie(token)
+        const push = (body: Record<string, unknown>) => fetch(`${BASE_URL}/api/auth/update-user`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cookie': cookie, 'origin': BASE_URL },
+          body: JSON.stringify(body),
+        })
+
+        const before = Date.now()
+        const responses = await Promise.all([
+          push({ theme: 'dark', prefsMeta: JSON.stringify({ theme: '__STAMP__', colors: 1 }) }),
+          push({ showWeekends: true, prefsMeta: JSON.stringify({ theme: 1, colors: 1, showWeekends: '__STAMP__' }) }),
+          push({ colors: '{}', prefsMeta: JSON.stringify({ theme: 1, colors: '__STAMP__' }) }),
+        ])
+        for (const response of responses) expect(response.status).toBe(200)
+
+        const [row] = await db`select prefs_meta, theme, show_weekends from "user" where id = ${id}`
+        const meta = JSON.parse(row.prefs_meta)
+        expect(meta.theme).toBeGreaterThanOrEqual(before)
+        expect(meta.colors).toBeGreaterThanOrEqual(before)
+        expect(meta.showWeekends).toBeGreaterThanOrEqual(before)
+        // Other fields are still written by better-auth.
+        expect(row.theme).toBe('dark')
+        expect(row.show_weekends).toBe(true)
+      } finally {
+        await db`delete from "user" where id = ${id}`
+        await db.close()
       }
     })
   })
