@@ -12,6 +12,16 @@ describe('API Integration Tests', () => {
     expect(text).toBe('pong')
   })
 
+  // The static plugin's '/' wildcard once took this route and answered 404.
+  it('serves the app shell at / and /index.html, with or without a query', async () => {
+    for (const url of ['/', '/?error=state_not_found', '/index.html']) {
+      const response = await fetch(`${baseUrl}${url}`)
+      expect({ url, status: response.status }).toEqual({ url, status: 200 })
+      expect(response.headers.get('content-type')).toContain('text/html')
+      expect(await response.text()).toContain('<html')
+    }
+  })
+
   it('should return plannings list', async () => {
     const response = await fetch(`${baseUrl}/api/plannings`)
     expect(response.ok).toBe(true)

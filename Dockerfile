@@ -1,5 +1,5 @@
 # Keep in step with .bun-version (checked by test/deps.bun-version.test.ts).
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.4.5
 # Build on the native platform and cross-compile the server, so arm64 needs no emulation
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS build
 ARG TARGETARCH

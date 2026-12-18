@@ -20,31 +20,30 @@
       "test"
     ],
     "catalog": {
-      "elysia": "1.4.30",
+      "elysia": "1.4.32",
       "@elysiajs/eden": "1.4.9",
       "zod": "4.6.7",
-      "@better-auth/passkey": "1.7.16",
-      "auth": "1.7.16",
-      "better-auth": "1.7.16"
+      "@better-auth/passkey": "1.7.30",
+      "auth": "1.7.30",
+      "better-auth": "1.7.30"
     },
     "catalogs": {
       "types": {
-        "bun-types": "1.4.4"
+        "bun-types": "1.4.5"
       },
       "dev": {
-        "vite": "8.3.5",
-        "@vitejs/plugin-vue": "6.0.10",
+        "vite": "8.4.4",
+        "@vitejs/plugin-vue": "6.1.2",
         "typescript": "6.0.3",
-        "vue-tsc": "3.3.14",
+        "vue-tsc": "3.4.3",
         "@antfu/eslint-config": "10.0.0",
-        "eslint": "10.14.0"
+        "eslint": "10.17.0"
       },
       "ui": {
-        "sass-embedded": "1.107.1",
-        "vue": "3.5.44",
-        "daisyui": "5.7.50",
-        "@tailwindcss/vite": "4.3.4",
-        "tailwindcss": "4.3.4"
+        "vue": "3.5.48",
+        "daisyui": "5.8.3",
+        "@tailwindcss/vite": "4.3.5",
+        "tailwindcss": "4.3.5"
       }
     }
   },
@@ -74,13 +73,13 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "catalog:dev",
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.66.1",
     "bun-types": "catalog:types",
-    "concurrently": "10.0.6",
+    "concurrently": "10.1.0",
     "eslint": "catalog:dev",
-    "eslint-plugin-perfectionist": "5.13.0",
-    "lint-staged": "17.6.0",
-    "playwright": "1.64.1",
+    "eslint-plugin-perfectionist": "5.14.0",
+    "lint-staged": "17.7.0",
+    "playwright": "1.66.1",
     "simple-git-hooks": "2.14.0"
   },
   "trustedDependencies": [
