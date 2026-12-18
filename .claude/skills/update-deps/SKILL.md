@@ -51,7 +51,8 @@ workspace layout, and the release flow.
   `cd apps/app && bun run lint && bunx --bun vue-tsc --noEmit`).
 - **`.bun-version`** is the single source of truth for the Bun version — it feeds
   the Docker build image (`--build-arg BUN_VERSION`) and CI (`oven-sh/setup-bun`
-  reads the file). Bump it to match `bun --version`.
+  reads the file). Bump it to match `bun --version`. The Dockerfile default
+  `ARG BUN_VERSION` must match it: Dokploy dev builds without the build argument.
 - `*` in `bun outdated` means an even-newer release is withheld by min-release-age.
   The version printed in the **Latest** column (with or without `*`) is the newest
   one old enough to install — take that one, not the true npm `latest`.
@@ -125,7 +126,8 @@ bun install
 ```
 Keep sibling packages in lockstep (e.g. all `@schedule-x/*` on the same version;
 note `@schedule-x/vue` versions independently — don't force it to the others'
-number). Bump `.bun-version` to the installed Bun.
+number). Bump `.bun-version` to the installed Bun, and `ARG BUN_VERSION` in the
+Dockerfile to the same value (`test/deps.bun-version.test.ts` fails otherwise).
 
 ### Known code/config fixes triggered by bumps
 - **`@simplewebauthn/server` dedup (TS2883).** `@better-auth/passkey` pulls

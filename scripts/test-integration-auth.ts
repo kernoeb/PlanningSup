@@ -2,6 +2,9 @@
 
 import { $ } from "bun";
 
+// Build the test image with the same Bun as CI and local dev.
+process.env.BUN_VERSION ??= (await Bun.file(".bun-version").text()).trim();
+
 /**
  * Integration Test Runner for Auth-Enabled tests.
  *

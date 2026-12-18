@@ -119,7 +119,13 @@ jobs:
       - name: Read Bun version
         id: bun_version
         run: |
-          echo "version=$(cat .bun-version)" >> $GITHUB_OUTPUT
+          version="$(cat .bun-version)"
+          # Dokploy dev builds without --build-arg, so the Dockerfile default must match too.
+          if ! grep -qx "ARG BUN_VERSION=${version}" Dockerfile; then
+            echo "::error file=Dockerfile::ARG BUN_VERSION must match .bun-version (${version})"
+            exit 1
+          fi
+          echo "version=${version}" >> $GITHUB_OUTPUT
 
       - name: Extract Docker metadata
         id: meta
