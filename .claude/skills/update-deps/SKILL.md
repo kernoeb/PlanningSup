@@ -15,18 +15,9 @@ description: >-
 This is an autonomous playbook. Run it through to an opened PR without pausing to
 ask, unless a bump has a genuinely ambiguous breaking change the user must rule on.
 
-## Step 0 — self-install the persistence goal (do this FIRST, on your own)
+## Before you start
 
-Invoking `/goal` is the skill's job, not the user's — never make them type it. As
-your very first action, invoke the `/goal` command yourself with an objective like:
-
-> Update PlanningSup to the latest across every module type (bun/JS deps,
-> Rust/Tauri, Docker base images, CI actions), changelog-checking each notable
-> bump, verifying locally, and opening a PR — plus a UI QA handoff.
-
-That installs the persist-until-done Stop hook so the run can't halt half-updated.
-Then work the steps below to completion. (If the `/goal` command isn't available in
-the environment, proceed anyway and simply do not stop until the PR is open.)
+Work through every step below until the PR is open. Do not stop half-updated.
 
 Read the repo `AGENTS.md` (symlinked as `CLAUDE.md`) first — it has ports,
 workspace layout, and the release flow.
@@ -100,6 +91,9 @@ Known findings from past runs (re-verify, but expect these):
     Stay on the latest 6.0.x.
   - `@simplewebauthn/server` 14: blocked while `npm view @better-auth/passkey@<ver>
     dependencies` still asks for `^13` — bumping makes 2 copies (see TS2883 below).
+  - `crx` 6: needs Node 26, and `crx pack` fails without `-p <key>`. CI packs the
+    extension on Node 24 with no key, so stay on the latest 5.x. Moving to 6 means
+    choosing how CI gets the signing key, which also fixes the extension ID: ask the user.
 - **concurrently / lint-staged** majors: ESM-only, raised Node (≥22) + Git (≥2.32)
   mins — satisfied by `engines.node>=24`. Inline JSON config unaffected.
 - **temporal-polyfill — DO NOT bump past 0.3.x.** `@schedule-x/calendar` pins
@@ -120,10 +114,17 @@ Known findings from past runs (re-verify, but expect these):
 
 ## 3. Apply the version bumps
 
-Edit the root `package.json` catalogs + each workspace's pinned versions, then:
+Plan the bumps with the script, read the plan, then write it and install:
 ```bash
+bun .claude/skills/update-deps/scripts/bump-latest.ts              # plan only
+bun .claude/skills/update-deps/scripts/bump-latest.ts --write
 bun install
 ```
+It edits the root catalogs and every workspace `package.json`, keeps each `^`/`~`
+prefix and keeps the held majors (its `HOLD` list) on their line. It skips versions
+under 3 days old, like `~/.bunfig.toml`. If the user lifts the release-age floor, pass
+`--min-age-days 0` and install with `bun install --minimum-release-age 0`. Never edit
+`~/.npmrc` or `~/.bunfig.toml` for it.
 Keep sibling packages in lockstep (e.g. all `@schedule-x/*` on the same version;
 note `@schedule-x/vue` versions independently — don't force it to the others'
 number). Bump `.bun-version` to the installed Bun, and `ARG BUN_VERSION` in the
@@ -177,6 +178,11 @@ Run it in the background with `...; echo "docker exit $?"` and read the log: the
 task's own "exit code 0" is the wrapper's, not Docker's. Look for `ERROR` and the
 in-container `N pass / 0 fail` line.
 
+In a git worktree the build fails with `"/.git/HEAD": not found`: there `.git` is a
+file, and the Dockerfile copies `.git/HEAD` and `.git/refs`. Commit, then build from a
+plain clone: `git clone --branch <branch> <worktree> <scratch dir>`, and run
+`docker build --build-arg BUN_VERSION=$(cat .bun-version) .` in it.
+
 ### Compiled server smoke
 The API ships as a `bun build --compile` binary, and Bun bundler bugs have broken
 only that binary before. Run it **from `apps/api`** (migrations are found relative
@@ -196,6 +202,10 @@ cargo update --dry-run --verbose | grep -iE 'tauri|serde|behind latest'  # spot 
 # bump the pinned floors in Cargo.toml (tauri, tauri-plugin-opener, tauri-plugin-single-instance) to match
 cargo check                 # full app must compile (~1 min cold)
 ```
+The crates must follow the `@tauri-apps/*` JS packages, minor for minor. A plugin can
+need a newer `tauri` than the `Cargo.toml` floor allows (`tauri-plugin-http` 2.10
+needs `tauri` 2.13), and `cargo update` alone then stays behind: raise the floor.
+Check the plugin's minimum Rust version too (2.10 needs Rust 1.94).
 
 ## 6. Dockerfile base images + CI action pins
 
@@ -258,15 +268,17 @@ is complete), so `test/e2e/events-render.spec.ts` — the "events actually rende
 guard — cannot catch this particular bug in CI (the unit test in step 2 is its real
 backstop).
 
-**Do not stop at "please deploy".** Run the branch locally and drive the user's
-browser (Brave, Chrome engine, native Temporal) with the chrome-devtools MCP —
+**Do not stop at "please deploy".** Run the branch locally and drive Chrome with
+the chrome-devtools MCP (its own profile, not the user's Brave) —
 this needs no deploy and is part of the run, not a handoff:
 ```bash
 cd apps/api && bun run src/index.ts            # run_in_background, port 20000
 cd apps/web && bunx --bun vite --port 4444 --host   # run_in_background; NOT `bun run dev` (it has --open)
 ```
-Then `new_page` with `background: true` on `http://localhost:4444` and confirm
-`typeof Temporal !== 'undefined'` in the page. A deploy to `dev.planningsup.app`
+Then `new_page` on `http://localhost:4444`. Do not use `typeof Temporal` to judge
+the browser: `temporal-polyfill/global` defines it everywhere and hides whether the
+browser has native Temporal. `test/deps.temporal-schedulex.test.ts` is the real guard
+for that bug; this QA checks that events render. A deploy to `dev.planningsup.app`
 (confirm via the commit SHA in the logo hover tooltip) is an optional extra check.
 
 1. Check the console for errors (ignore the `ERR_BLOCKED_BY_CLIENT` — that's
