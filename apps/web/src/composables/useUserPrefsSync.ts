@@ -68,6 +68,19 @@ function setLocalMeta(meta: PrefsMeta) {
 
 const registeredKeys = new Set<PrefKey>()
 
+// updateUser has no timeout: a hung request must not hold back later pushes forever.
+const PUSH_WAIT_MS = 15_000
+
+function settledOrTimeout(promise: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    void promise.finally(() => {
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
 /**
  * A simplified, local-first hook to sync user preferences with the server.
  *
@@ -181,7 +194,9 @@ function userPrefsSync() {
     // One request at a time per key: two in flight can reach the server out of order.
     let pushChain: Promise<void> = Promise.resolve()
     const pushToServer = (value: T): Promise<void> => {
-      const run = pushChain.then(() => pushNow(value))
+      // A push queued before an account switch must not reach the new account.
+      const forUser = userId.value
+      const run = settledOrTimeout(pushChain, PUSH_WAIT_MS).then(() => (userId.value === forUser ? pushNow(value) : undefined))
       pushChain = run.catch(() => {})
       return run
     }
