@@ -88,7 +88,7 @@ describe('cookie migration (legacy Nuxt -> new localStorage)', () => {
     }
 
     try {
-      const mod = await import(`../apps/web/src/utils/cookie-migration?test=${Date.now()}`)
+      const mod = await import('../apps/web/src/utils/cookie-migration')
       await mod.runCookieMigrationOnce()
 
       expect(localStorage.getItem('settings.cookieMigrationVersion')).toBe('1')
