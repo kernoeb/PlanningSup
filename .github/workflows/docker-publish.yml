@@ -34,7 +34,7 @@ jobs:
       image_labels: ${{ steps.meta.outputs.labels }}
     steps:
       - name: Set environment variables
-        run: echo "BUN_INSTALL=${{ runner.temp }}/bun/install" >> $GITHUB_ENV
+        run: echo "BUN_INSTALL=${{ runner.temp }}/bun/install" >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -81,40 +81,48 @@ jobs:
 
       - name: Check branch whitelist and tag validation
         id: publish_check
+        # Pass values through env: a branch name is user input and must not be pasted into the script
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          echo "is_whitelisted=false" >> "$GITHUB_OUTPUT"
-          echo "is_valid_tag=false" >> "$GITHUB_OUTPUT"
-          echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          is_whitelisted=false
+          is_valid_tag=false
+          should_publish=false
 
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            if [[ "${{ github.ref }}" == refs/heads/* ]]; then
-              BRANCH_NAME="${{ github.ref_name }}"
-              WHITELIST="${{ env.PUBLISH_WHITELIST }}"
-              if echo "$WHITELIST" | grep -Fxq "$BRANCH_NAME"; then
-                echo "is_whitelisted=true" >> "$GITHUB_OUTPUT"
-                echo "should_publish=true" >> "$GITHUB_OUTPUT"
-                echo "✅ Branch '$BRANCH_NAME' is whitelisted"
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ "$REF" == refs/heads/* ]]; then
+              if echo "$PUBLISH_WHITELIST" | grep -Fxq "$REF_NAME"; then
+                is_whitelisted=true
+                should_publish=true
+                echo "✅ Branch '$REF_NAME' is whitelisted"
               fi
-            elif [[ "${{ github.ref }}" == refs/tags/v*.*.* ]]; then
-              if [[ "${{ github.ref_name }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-                echo "is_valid_tag=true" >> "$GITHUB_OUTPUT"
-                echo "should_publish=true" >> "$GITHUB_OUTPUT"
-                echo "✅ Valid semver tag: ${{ github.ref_name }}"
+            elif [[ "$REF" == refs/tags/v*.*.* ]]; then
+              if [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                is_valid_tag=true
+                should_publish=true
+                echo "✅ Valid semver tag: $REF_NAME"
               fi
             fi
-          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            SOURCE_BRANCH="${{ github.head_ref }}"
-            WHITELIST="${{ env.PUBLISH_WHITELIST }}"
-            if echo "$WHITELIST" | grep -Fxq "$SOURCE_BRANCH"; then
-              echo "is_whitelisted=true" >> "$GITHUB_OUTPUT"
-              echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if echo "$PUBLISH_WHITELIST" | grep -Fxq "$HEAD_REF"; then
+              is_whitelisted=true
+              should_publish=true
             fi
           fi
 
-          if [[ "${{ env.IS_FORK_PR }}" == "true" ]]; then
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          if [[ "$IS_FORK_PR" == "true" ]]; then
+            should_publish=false
             echo "🔒 Fork PR - publishing disabled"
           fi
+
+          {
+            echo "is_whitelisted=$is_whitelisted"
+            echo "is_valid_tag=$is_valid_tag"
+            echo "should_publish=$should_publish"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Read Bun version
         id: bun_version
@@ -125,7 +133,7 @@ jobs:
             echo "::error file=Dockerfile::ARG BUN_VERSION must match .bun-version (${version})"
             exit 1
           fi
-          echo "version=${version}" >> $GITHUB_OUTPUT
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - name: Extract Docker metadata
         id: meta
@@ -161,13 +169,43 @@ jobs:
             BUN_VERSION=${{ needs.prepare.outputs.bun_version }}
           push: false
           outputs: type=docker,dest=/tmp/planningsup-image.tar
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=amd64
+          cache-to: type=gha,scope=amd64,mode=max
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+      - name: Upload Docker image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-image
+          path: /tmp/planningsup-image.tar
+          retention-days: 1
+          compression-level: 1
 
-      # Tests only run the amd64 image, so check that the arm64 binary at least starts
+  # Tests only run the amd64 image, so check that the arm64 server starts and answers.
+  # The server is compiled ahead of time, so arm64 builds on an arm64 runner.
+  build-arm64:
+    runs-on: ubuntu-24.04-arm
+    needs: [prepare]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_USER: testuser
+          POSTGRES_DB: planningsup_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
       - name: Build arm64 image
         uses: docker/build-push-action@v7
         with:
@@ -178,18 +216,33 @@ jobs:
             BUN_VERSION=${{ needs.prepare.outputs.bun_version }}
           push: false
           load: true
-          cache-from: type=gha
+          cache-from: type=gha,scope=arm64
+          cache-to: type=gha,scope=arm64,mode=max
 
-      - name: Smoke test arm64 binary
-        run: docker run --rm --platform linux/arm64 -e BUN_BE_BUN=1 --entrypoint ./server planningsup-test:arm64 --version
+      - name: Smoke test arm64 server
+        run: |
+          docker run -d \
+            --name planningsup-app-arm64 \
+            --network host \
+            -e NODE_ENV=production \
+            -e PORT=20000 \
+            -e PUBLIC_ORIGIN="http://localhost:20000" \
+            -e DATABASE_URL="postgresql://testuser:testpass@localhost:5432/planningsup_test" \
+            -e RUN_JOBS=false \
+            -e AUTH_ENABLED=false \
+            planningsup-test:arm64
 
-      - name: Upload Docker image artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: docker-image
-          path: /tmp/planningsup-image.tar
-          retention-days: 1
-          compression-level: 1
+          timeout 60 bash -c 'until curl -sf http://localhost:20000/api/ping 2>/dev/null; do sleep 2; done' || {
+            echo "❌ arm64 server failed to start"
+            docker logs planningsup-app-arm64
+            exit 1
+          }
+          curl -s http://localhost:20000/api/plannings | grep -q '^\[' || { echo "❌ Plannings failed"; exit 1; }
+          echo "✅ arm64 server answers"
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f planningsup-app-arm64 || true
 
   # ============================================================================
   # Stage 4: Integration tests (auth disabled)
@@ -213,7 +266,7 @@ jobs:
           - 5432:5432
     steps:
       - name: Set environment variables
-        run: echo "BUN_INSTALL=${{ runner.temp }}/bun/install" >> $GITHUB_ENV
+        run: echo "BUN_INSTALL=${{ runner.temp }}/bun/install" >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -309,7 +362,7 @@ jobs:
           - 5434:5432
     steps:
       - name: Set environment variables
-        run: echo "BUN_INSTALL=${{ runner.temp }}/bun/install" >> $GITHUB_ENV
+        run: echo "BUN_INSTALL=${{ runner.temp }}/bun/install" >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -417,8 +470,8 @@ jobs:
     steps:
       - name: Set environment variables
         run: |
-          echo "BUN_INSTALL=${{ runner.temp }}/bun/install" >> $GITHUB_ENV
-          echo "PLAYWRIGHT_BROWSERS_PATH=${{ runner.temp }}/ms-playwright" >> $GITHUB_ENV
+          echo "BUN_INSTALL=${{ runner.temp }}/bun/install" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT_BROWSERS_PATH=${{ runner.temp }}/ms-playwright" >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -518,20 +571,28 @@ jobs:
   # ============================================================================
   # Stage 5: Publish (only after all tests pass)
   # ============================================================================
-  publish:
-    runs-on: ubuntu-latest
-    needs: [prepare, build, integration-tests, auth-integration-tests, e2e-tests]
+  # Each architecture builds on its own runner (AOT cannot cross-compile) and is
+  # pushed by digest. The publish job then joins both into one multi-arch tag.
+  publish-platform:
+    needs: [prepare, build, build-arm64, integration-tests, auth-integration-tests, e2e-tests]
     if: |
       always() &&
       needs.prepare.outputs.should_publish == 'true' &&
+      needs.build-arm64.result == 'success' &&
       needs.integration-tests.result == 'success' &&
       needs.auth-integration-tests.result == 'success' &&
       (needs.e2e-tests.result == 'success' || needs.e2e-tests.result == 'skipped')
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -546,25 +607,87 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push Docker image
+      - name: Push Docker image by digest
         id: push_image
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
           labels: ${{ needs.prepare.outputs.image_labels }}
-          tags: ${{ needs.prepare.outputs.image_tags }}
           build-args: |
             BUN_VERSION=${{ needs.prepare.outputs.bun_version }}
-          push: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          outputs: type=image,name=${{ env.GHCR_REGISTRY }}/${{ github.repository_owner }}/${{ env.GHCR_IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+      - name: Export digest
+        env:
+          DIGEST: ${{ steps.push_image.outputs.digest }}
+        run: |
+          mkdir -p "${{ runner.temp }}/digests"
+          touch "${{ runner.temp }}/digests/${DIGEST#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [prepare, publish-platform]
+    if: always() && needs.publish-platform.result == 'success'
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - name: Set image name
+        run: echo "IMAGE=${{ env.GHCR_REGISTRY }}/${{ github.repository_owner }}/${{ env.GHCR_IMAGE_NAME }}" >> "$GITHUB_ENV"
+
+      - name: Download digests
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log into GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.GHCR_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create multi-arch manifest
+        id: push_image
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          TAGS: ${{ needs.prepare.outputs.image_tags }}
+        run: |
+          tag_args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && tag_args+=(-t "$tag")
+          done <<< "$TAGS"
+          sources=()
+          for digest in *; do sources+=("${IMAGE}@sha256:${digest}"); done
+          docker buildx imagetools create "${tag_args[@]}" "${sources[@]}"
+
+          first_tag=$(printf '%s\n' "$TAGS" | sed -n '/./{p;q}')
+          digest=$(docker buildx imagetools inspect "$first_tag" --format '{{json .Manifest}}' | jq -r '.digest')
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Attest build provenance
         if: steps.push_image.outputs.digest != ''
         uses: actions/attest-build-provenance@v4
         with:
-          subject-name: ${{ env.GHCR_REGISTRY }}/${{ github.repository_owner }}/${{ env.GHCR_IMAGE_NAME }}
+          subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.push_image.outputs.digest }}
           push-to-registry: true
 
@@ -587,25 +710,28 @@ jobs:
   # ============================================================================
   summary:
     runs-on: ubuntu-latest
-    needs: [prepare, build, integration-tests, auth-integration-tests, e2e-tests]
+    needs: [prepare, build, build-arm64, integration-tests, auth-integration-tests, e2e-tests]
     if: always()
     steps:
       - name: Build and test summary
         run: |
-          echo "## 🐳 Docker Build and Test Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Configuration" >> $GITHUB_STEP_SUMMARY
-          echo "| Property | Value |" >> $GITHUB_STEP_SUMMARY
-          echo "|----------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Event Type | \`${{ github.event_name }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Ref | \`${{ github.ref }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Bun Version | \`${{ needs.prepare.outputs.bun_version }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Should Publish | ${{ needs.prepare.outputs.should_publish == 'true' && '✅ Yes' || '❌ No' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Job Results" >> $GITHUB_STEP_SUMMARY
-          echo "| Job | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|-----|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| 🏗️ Build | ${{ needs.build.result == 'success' && '✅ Passed' || needs.build.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| 🔗 Integration Tests | ${{ needs.integration-tests.result == 'success' && '✅ Passed' || needs.integration-tests.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| 🔐 Auth Integration Tests | ${{ needs.auth-integration-tests.result == 'success' && '✅ Passed' || needs.auth-integration-tests.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| 🎭 E2E Tests | ${{ needs.e2e-tests.result == 'success' && '✅ Passed' || needs.e2e-tests.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## 🐳 Docker Build and Test Summary"
+            echo ""
+            echo "### Configuration"
+            echo "| Property | Value |"
+            echo "|----------|-------|"
+            echo "| Event Type | \`${{ github.event_name }}\` |"
+            echo "| Ref | \`${{ github.ref }}\` |"
+            echo "| Bun Version | \`${{ needs.prepare.outputs.bun_version }}\` |"
+            echo "| Should Publish | ${{ needs.prepare.outputs.should_publish == 'true' && '✅ Yes' || '❌ No' }} |"
+            echo ""
+            echo "### Job Results"
+            echo "| Job | Status |"
+            echo "|-----|--------|"
+            echo "| 🏗️ Build | ${{ needs.build.result == 'success' && '✅ Passed' || needs.build.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |"
+            echo "| 💪 arm64 Build | ${{ needs.build-arm64.result == 'success' && '✅ Passed' || needs.build-arm64.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |"
+            echo "| 🔗 Integration Tests | ${{ needs.integration-tests.result == 'success' && '✅ Passed' || needs.integration-tests.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |"
+            echo "| 🔐 Auth Integration Tests | ${{ needs.auth-integration-tests.result == 'success' && '✅ Passed' || needs.auth-integration-tests.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |"
+            echo "| 🎭 E2E Tests | ${{ needs.e2e-tests.result == 'success' && '✅ Passed' || needs.e2e-tests.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

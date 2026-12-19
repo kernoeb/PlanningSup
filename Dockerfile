@@ -1,8 +1,8 @@
 # Keep in step with .bun-version (checked by test/deps.bun-version.test.ts).
-ARG BUN_VERSION=1.4.5
-# Build on the native platform and cross-compile the server, so arm64 needs no emulation
-FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS build
-ARG TARGETARCH
+ARG BUN_VERSION=1.5.0
+# The server is compiled ahead of time, which only targets the build platform.
+# Build each architecture on a native machine: under emulation the build is very slow.
+FROM oven/bun:${BUN_VERSION} AS build
 
 WORKDIR /app
 
@@ -32,11 +32,7 @@ COPY /packages/libs ./packages/libs
 RUN bun run lint && bun run typecheck
 
 ENV NODE_ENV=production
-RUN case "$TARGETARCH" in \
-      amd64) export BUN_COMPILE_TARGET=bun-linux-x64 ;; \
-      arm64) export BUN_COMPILE_TARGET=bun-linux-arm64 ;; \
-    esac; \
-    bun run build
+RUN bun run build
 
 COPY /resources/plannings/ /tmp/plannings/
 RUN mkdir -p ./plannings && \
@@ -45,7 +41,8 @@ ENV PLANNINGS_LOCATION=/app/plannings
 
 COPY /test ./test
 ENV NODE_ENV=test
-RUN bun run test:unit
+# The server ships compiled ahead of time, so the unit tests run that way too.
+RUN bun run test:unit -- --aot
 
 COPY .git/HEAD /tmp/git/HEAD
 COPY .git/refs /tmp/git/refs

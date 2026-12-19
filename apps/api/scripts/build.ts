@@ -9,8 +9,8 @@ await Bun.build({
   target: 'bun',
   compile: {
     outfile: 'server',
-    // Set by the Dockerfile to cross-compile. Bun rejects an explicit undefined target.
-    ...(Bun.env.BUN_COMPILE_TARGET && { target: Bun.env.BUN_COMPILE_TARGET as Bun.Build.CompileTarget }),
+    // Machine code for the platform that runs the build: AOT cannot cross-compile.
+    aot: true,
   },
   external: ['@valibot/to-json-schema', 'sury', 'effect'], // Modules to exclude from the bundle
 })
