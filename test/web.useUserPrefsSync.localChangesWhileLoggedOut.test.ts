@@ -33,8 +33,7 @@ describe('useUserPrefsSync', () => {
         }
       })
 
-      // Cache-bust to avoid cross-test module state (registered keys) interference.
-      const { useUserPrefsSync } = await import(`@web/composables/useUserPrefsSync?test=${Date.now()}`)
+      const { useUserPrefsSync } = await import('@web/composables/useUserPrefsSync')
       const { syncPref } = useUserPrefsSync()
 
       const blocklist = ref<string[]>([])

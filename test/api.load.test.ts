@@ -139,9 +139,9 @@ describe('API load test (mocked upstream)', () => {
     Bun.env.PLANNINGS_BACKUP_WRITE_THROTTLE_MS = '0'
 
     installApiDbMock()
-    // Import AFTER mock is set up, with cache busting to ensure we get the mocked DB
-    // (in case the module was already loaded with the real DB by a previous test)
-    backupModule = await import(`@api/utils/plannings-backup?test=${Date.now()}`) as any
+    // Import AFTER the mock is set up. Each test file runs in its own module registry
+    // (--isolate), so no earlier test can have loaded the real DB.
+    backupModule = await import('@api/utils/plannings-backup')
   })
 
   beforeEach(() => {

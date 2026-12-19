@@ -43,7 +43,7 @@ export function createPrefsMetaHooks(merge: (userId: string, incoming: string) =
   const pending = new WeakMap<object, { userId: string, incoming: string }>()
 
   return {
-    async before(data: Record<string, unknown>, ctx: HookContext | null) {
+    async before(data: Record<string, unknown>, ctx: HookContext | null): Promise<{ data: Record<string, unknown> } | undefined> {
       const userId = ctx?.context.session?.user?.id
       if (!ctx || !userId || typeof data.prefsMeta !== 'string') return
       pending.set(ctx, { userId, incoming: data.prefsMeta })
