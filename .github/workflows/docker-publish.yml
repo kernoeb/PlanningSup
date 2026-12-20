@@ -695,7 +695,23 @@ jobs:
         if: steps.push_image.outcome == 'success' && needs.prepare.outputs.is_valid_tag == 'true'
         env:
           DOKPLOY_DEPLOY_WEBHOOK: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK }}
-        run: curl -fsS -X POST "$DOKPLOY_DEPLOY_WEBHOOK"
+          DIGEST: ${{ steps.push_image.outputs.digest }}
+        # Production pulls :latest, and ghcr can serve the previous :latest for a while
+        # after the push. Wait for the new digest, plus a margin since Dokploy pulls
+        # from elsewhere, so the deploy does not restart the old image.
+        run: |
+          for _ in $(seq 1 30); do
+            current=$(docker buildx imagetools inspect "${IMAGE}:latest" --format '{{json .Manifest}}' | jq -r '.digest')
+            if [ "$current" = "$DIGEST" ]; then
+              sleep 30
+              curl -fsS -X POST "$DOKPLOY_DEPLOY_WEBHOOK"
+              exit 0
+            fi
+            echo "ghcr serves ${current} for :latest, waiting for ${DIGEST}"
+            sleep 10
+          done
+          echo "::error::ghcr did not serve ${DIGEST} for :latest after 5 minutes"
+          exit 1
 
   # ============================================================================
   # Summary job (always runs)
