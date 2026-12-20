@@ -679,9 +679,20 @@ jobs:
           for digest in *; do sources+=("${IMAGE}@sha256:${digest}"); done
           docker buildx imagetools create "${tag_args[@]}" "${sources[@]}"
 
+          # ghcr can answer "not found" for the new tag for a few seconds after the push.
+          # An empty digest would skip the attestation and stall the deploy below.
           first_tag=$(printf '%s\n' "$TAGS" | sed -n '/./{p;q}')
-          digest=$(docker buildx imagetools inspect "$first_tag" --format '{{json .Manifest}}' | jq -r '.digest')
-          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          for _ in $(seq 1 10); do
+            digest=$(docker buildx imagetools inspect "$first_tag" --format '{{json .Manifest}}' | jq -r '.digest // empty') || true
+            if [[ "$digest" == sha256:* ]]; then
+              echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "ghcr does not serve ${first_tag} yet, retrying"
+            sleep 3
+          done
+          echo "::error::ghcr did not serve ${first_tag} after 30 seconds"
+          exit 1
 
       - name: Attest build provenance
         if: steps.push_image.outputs.digest != ''
