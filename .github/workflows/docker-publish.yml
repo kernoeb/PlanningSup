@@ -694,16 +694,8 @@ jobs:
       - name: Deploy to Dokploy
         if: steps.push_image.outcome == 'success' && needs.prepare.outputs.is_valid_tag == 'true'
         env:
-          DOKPLOY_DOMAIN: ${{ secrets.DOKPLOY_DOMAIN }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
-        run: |
-          curl -X 'POST' \
-            "https://${DOKPLOY_DOMAIN}/api/application.deploy" \
-            -H 'accept: application/json' \
-            -H 'Content-Type: application/json' \
-            -H "x-api-key: ${DOKPLOY_API_KEY}" \
-            -d "{\"applicationId\": \"${DOKPLOY_APPLICATION_ID}\"}"
+          DOKPLOY_DEPLOY_WEBHOOK: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK }}
+        run: curl -fsS -X POST "$DOKPLOY_DEPLOY_WEBHOOK"
 
   # ============================================================================
   # Summary job (always runs)
