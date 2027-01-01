@@ -1,15 +1,17 @@
-<h1 align="center">
-  <br>
-  <a href="https://planningsup.app"><img src="https://raw.githubusercontent.com/kernoeb/PlanningSup/main/apps/web/public/icon.png" alt="PlanningSup" width="200"></a>
-  <br>
-  PlanningSup
-  <br>
-</h1>
+<p align="center">
+  <a href="https://planningsup.app"><img src="apps/web/public/icon.png" width="128" height="128" alt="PlanningSup"></a>
+</p>
 
-<h4 align="center">Un planning universitaire moderne réalisé par <a href="https://github.com/kernoeb" target="_blank">@kernoeb</a>.</h4>
+<h1 align="center">PlanningSup</h1>
+
+<p align="center">Un planning universitaire moderne réalisé par <a href="https://github.com/kernoeb">@kernoeb</a>.</p>
 
 <p align="center">
-  <a href="https://github.com/kernoeb/PlanningSup/releases"><img src="https://badgen.net/github/release/kernoeb/PlanningSup" alt="Dernière version"></a>
+  <a href="https://github.com/kernoeb/PlanningSup/releases"><img src="https://badgen.net/github/release/kernoeb/PlanningSup?label=version" alt="Dernière version"></a>
+  <a href="https://planningsup.app"><img src="https://badgen.net/badge/PWA/hors%20connexion/purple?icon=pwa" alt="PWA hors connexion"></a>
+  <a href="https://bun.sh"><img src="https://badgen.net/badge/Bun/1.5/black?icon=bun" alt="Bun 1.5"></a>
+  <a href="https://vuejs.org"><img src="https://badgen.net/badge/Vue/3/42b883" alt="Vue 3"></a>
+  <a href="LICENSE"><img src="https://badgen.net/github/license/kernoeb/PlanningSup?label=licence" alt="Licence Apache 2.0"></a>
 </p>
 
 ![img.png](apps/web/public/screenshots/wide.png)
