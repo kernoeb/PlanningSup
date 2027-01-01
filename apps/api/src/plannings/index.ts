@@ -8,8 +8,8 @@ if (!fs.existsSync(planningsLocation)) {
   throw new Error(`Plannings directory does not exist: ${planningsLocation}`)
 }
 
-type PlanningElement
-  = | {
+type PlanningElement =
+  | {
     readonly id: string
     readonly title: string
     readonly children: readonly PlanningElement[]
@@ -24,8 +24,7 @@ const ElementSchema: z.ZodType<PlanningElement> = z.lazy(() =>
   z.union([
     z.object({ id: z.string().min(1), title: z.string().min(1), children: z.array(ElementSchema).min(1) }),
     z.object({ id: z.string().min(1), title: z.string().min(1), url: z.url() }),
-  ]),
-)
+  ]))
 
 const PlanningSchema = z.object({
   title: z.string().min(1),
@@ -42,8 +41,8 @@ interface FlatPlanning {
 }
 
 // Enriched element with fullId on every node
-type EnrichedPlanningElement
-  = | {
+type EnrichedPlanningElement =
+  | {
     readonly id: string
     readonly title: string
     readonly fullId: string
@@ -128,8 +127,7 @@ const readonlyPlannings: readonly ReadonlyPlanning[] = Object.freeze(plannings.m
     // Freeze arrays to uphold runtime immutability guarantees expected by "readonly"
     children: p.children,
     flatten: Object.freeze(p.flatten),
-  }),
-))
+  })))
 
 // Helper type to recursively remove 'url' property from objects
 type RemoveUrl<T> = T extends { readonly url: string }

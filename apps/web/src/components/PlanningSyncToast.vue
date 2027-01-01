@@ -8,8 +8,7 @@ const { syncing, hasEvents, planningFullIds } = usePlanningData()
 const shouldBeVisible = computed(() =>
   planningFullIds.value.length > 0
   && syncing.value
-  && !hasEvents.value,
-)
+  && !hasEvents.value)
 
 const isVisible = ref(false)
 const showHandle = ref<ReturnType<typeof setTimeout> | null>(null)

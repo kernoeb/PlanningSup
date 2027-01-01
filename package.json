@@ -23,20 +23,20 @@
       "elysia": "1.4.34",
       "@elysiajs/eden": "1.4.9",
       "zod": "4.6.7",
-      "@better-auth/passkey": "1.7.30",
-      "auth": "1.7.30",
-      "better-auth": "1.7.30"
+      "@better-auth/passkey": "1.7.32",
+      "auth": "1.7.32",
+      "better-auth": "1.7.32"
     },
     "catalogs": {
       "types": {
         "bun-types": "1.5.0"
       },
       "dev": {
-        "vite": "8.4.4",
+        "vite": "8.4.6",
         "@vitejs/plugin-vue": "6.1.2",
         "typescript": "6.0.3",
-        "vue-tsc": "3.4.3",
-        "@antfu/eslint-config": "10.0.0",
+        "vue-tsc": "3.4.5",
+        "@antfu/eslint-config": "11.0.0",
         "eslint": "10.17.0"
       },
       "ui": {
@@ -78,7 +78,7 @@
     "concurrently": "10.1.0",
     "eslint": "catalog:dev",
     "eslint-plugin-perfectionist": "5.14.0",
-    "lint-staged": "17.7.0",
+    "lint-staged": "17.7.1",
     "playwright": "1.66.1",
     "simple-git-hooks": "2.14.0"
   },

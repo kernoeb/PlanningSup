@@ -26,7 +26,7 @@
     "vue": "catalog:ui"
   },
   "devDependencies": {
-    "@fontsource-variable/roboto": "5.3.1",
+    "@fontsource-variable/roboto": "6.0.1",
     "@tauri-apps/cli": "2.13.1",
     "@vitejs/plugin-vue": "catalog:dev",
     "@vue/tsconfig": "0.9.1",

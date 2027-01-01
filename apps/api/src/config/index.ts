@@ -7,8 +7,7 @@ function parseDonationLinks(raw: string | undefined): { name: string, url: strin
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return undefined
     return parsed.filter((l: unknown): l is { name: string, url: string } =>
-      typeof l === 'object' && l !== null && typeof (l as Record<string, unknown>).name === 'string' && typeof (l as Record<string, unknown>).url === 'string',
-    )
+      typeof l === 'object' && l !== null && typeof (l as Record<string, unknown>).name === 'string' && typeof (l as Record<string, unknown>).url === 'string')
   } catch {
     return undefined
   }

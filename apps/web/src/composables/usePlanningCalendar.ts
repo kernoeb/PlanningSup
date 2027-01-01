@@ -152,8 +152,7 @@ export function usePlanningCalendar(options: {
   }, { dedupe: true })
 
   const displayedEvents = computed(() =>
-    settings.mergeDuplicates.value ? mergeDuplicateEvents(planning.events.value) : planning.events.value,
-  )
+    settings.mergeDuplicates.value ? mergeDuplicateEvents(planning.events.value) : planning.events.value)
 
   const eventWidth = computed(() => {
     const view = currentView.value ?? preferredView.value

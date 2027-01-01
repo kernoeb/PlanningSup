@@ -85,6 +85,11 @@ Known findings from past runs (re-verify, but expect these):
   (`eslint . -f json`) before running `lint-fix`, and turn it off rather than ship
   a mass reformat inside a dependency PR. Note `lint-fix` also reformats the
   generated `apps/api/src/db/schemas/auth.ts`.
+- **@antfu/eslint-config 11**: 2 rules got stricter (`style/list-style`,
+  `style/operator-linebreak`), 15 hits in 9 files, so we took the `lint-fix` result.
+- **A font package major** (`@fontsource-variable/roboto` 5→6) can change the letter
+  widths or drop characters, and no test sees it. Compare the `textWidths` of
+  `qa-calendar.js` with production (step 8).
 - **Majors to hold back until their ecosystem catches up** (re-check each run):
   - `typescript` 7 (Go compiler): blocked while `npm view typescript-eslint
     peerDependencies` says `typescript <6.1.0` (and vue-tsc needs the JS API).
@@ -155,6 +160,10 @@ no auth fields changed.
 
 ## 4. Verify (all must pass)
 
+After `lint-fix`, the checks below do not depend on each other: run them at the same
+time, one log per check, and print each real exit code. Two exceptions: run
+`bun install --frozen-lockfile` alone, and the server smoke after the build.
+
 ```bash
 bun run lint-fix && bun run lint && bun run typecheck && bun run test:unit
 ```
@@ -185,17 +194,16 @@ plain clone: `git clone --branch <branch> <worktree> <scratch dir>`, and run
 
 ### Compiled server smoke
 The API ships as a `bun build --compile` binary, and Bun bundler bugs have broken
-only that binary before. Run it **from `apps/api`** (migrations are found relative
-to the working folder) and hit a few routes:
+only that binary before. After the production build, run:
 ```bash
-cd apps/api && (set -a; source .env; set +a; RUN_JOBS=false PORT=20077 ./server &)
-curl -s localhost:20077/api/ping; curl -s -o /dev/null -w '%{http_code}\n' localhost:20077/api/auth/ok
-curl -s -o /dev/null -w '%{http_code}\n' 'localhost:20077/?error=x'   # must be 200: the app shell
-pkill -x server; cd -
+bun .claude/skills/update-deps/scripts/smoke-server.ts    # about 20 s, needs Docker
 ```
-Check `/` too. The browser QA in step 8 uses the Vite dev server, so it never sees how
-the API serves the app shell. elysia 1.4.31 and `@elysiajs/static` 1.4.12 made `/`
-answer 404 there; the page still rendered, so only the status showed it.
+It boots `apps/api/server` on a throwaway Postgres, checks the main routes (`/` and
+`/?error=x` must answer 200, the browser QA never sees them), fetches a sample of real
+plannings, and checks that one is saved to the database. It also prints the plannings
+with the most courses: use one in step 8. To run the binary by hand, set
+`NODE_ENV=production`, `PLANNINGS_LOCATION` and `WEB_DIST_LOCATION`: without them it
+refuses to start, or answers 404 on `/`.
 
 ## 5. Rust / Tauri (apps/app/src-tauri) — outside the JS fan-out
 
@@ -294,18 +302,24 @@ for that bug; this QA checks that events render. A deploy to `dev.planningsup.ap
    `localStorage.plannings` to that fullId (save + restore the original after),
    reload, navigate the date picker to a week in the event range, and confirm event
    blocks appear in the grid — cross-check against production if unsure.
-3. Exercise view switching (day/week/month/agenda), the date picker, the "Changer
+3. Run `scripts/qa-calendar.js` (next to this file) in the page, then on production with
+   the same planning and the same viewport. It counts the events in each view and measures
+   the text widths and the narrowest event: both results must match. Paste the code into
+   `evaluate_script`, because `sourcePath` only reads files inside the main checkout.
+   Open production with an `isolatedContext`, so its saved settings stay untouched.
+4. Exercise view switching (day/week/month/agenda), the date picker, the "Changer
    de planning" modal, buttons, and tooltips. Script it with `evaluate_script` to
    save tokens: the view selector and date picker are `<summary>` elements (text
    `Jour`/`Semaine`/`Mois`/`Agenda`, and `dd/mm/yyyy`), the menu items are
    `<button>`s with the same text. Count `.sx__time-grid-event` (day/week),
    `.sx__month-grid-event` (month) and `.sx__month-agenda-day__event-icon`
    (agenda dots) after each switch — each must be > 0 in a week with courses.
-4. Anything odd? Repeat the same steps on `https://planningsup.app` before calling
+5. Anything odd? Repeat the same steps on `https://planningsup.app` before calling
    it a regression. Known **existing** bug (not a regression): after clicking a day
    in the agenda view and switching back to week, the grid shows that day's week
-   but the header keeps the old date and week number.
-5. Restore any `localStorage` you changed (on localhost, dev and prod).
+   but the header keeps the old date and week number. Also existing: when many courses
+   overlap, the time covers the course title in the narrow columns.
+6. Restore any `localStorage` you changed (on localhost, dev and prod).
 
 Then produce a concise **visual QA checklist** for the user covering every
 UI-affecting bump — `daisyui`, `@schedule-x/*`, `@lucide/vue`, `tailwindcss`,

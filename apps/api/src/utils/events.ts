@@ -99,9 +99,9 @@ export interface FetchFailure {
 }
 
 /** `fetchedAt` is when the request started. */
-export type FetchEventsDetailedResult
-  = | { events: CalEvent[], failure: null, fetchedAt: Date }
-    | { events: null, failure: FetchFailure | null, fetchedAt?: undefined }
+export type FetchEventsDetailedResult =
+  | { events: CalEvent[], failure: null, fetchedAt: Date }
+  | { events: null, failure: FetchFailure | null, fetchedAt?: undefined }
 
 export interface RangeOptions {
   from?: string

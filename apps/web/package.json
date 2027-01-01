@@ -15,7 +15,7 @@
     "typecheck": "bunx vue-tsc --build --force"
   },
   "dependencies": {
-    "@lucide/vue": "1.94.0",
+    "@lucide/vue": "1.96.0",
     "@plausible-analytics/tracker": "^0.4.7",
     "@schedule-x/calendar": "4.9.2",
     "@schedule-x/calendar-controls": "4.9.2",
@@ -31,7 +31,7 @@
     "vue3-simple-icons": "16.10.0"
   },
   "devDependencies": {
-    "@fontsource-variable/roboto": "5.3.1",
+    "@fontsource-variable/roboto": "6.0.1",
     "@playwright/test": "1.66.1",
     "@schedule-x/current-time": "4.9.2",
     "@schedule-x/events-service": "4.9.2",
