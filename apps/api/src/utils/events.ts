@@ -98,10 +98,10 @@ export interface FetchFailure {
   message: string | null
 }
 
-export interface FetchEventsDetailedResult {
-  events: CalEvent[] | null
-  failure: FetchFailure | null
-}
+/** `fetchedAt` is when the request started. */
+export type FetchEventsDetailedResult
+  = | { events: CalEvent[], failure: null, fetchedAt: Date }
+    | { events: null, failure: FetchFailure | null, fetchedAt?: undefined }
 
 export interface RangeOptions {
   from?: string
@@ -149,6 +149,7 @@ export async function fetchEventsDetailed(url: string, range?: RangeOptions): Pr
       )
   }
 
+  const fetchedAt = new Date()
   const res = await fetchWithTimeout(url)
   const { data, ok, status, headers } = res
 
@@ -243,7 +244,7 @@ export async function fetchEventsDetailed(url: string, range?: RangeOptions): Pr
       })
     }
 
-    return { events: allEvents, failure: null }
+    return { events: allEvents, failure: null, fetchedAt }
   } catch {
     return { events: null, failure: { kind: 'parse_error', status, code: null, retryAfterMs: null, message: null } }
   }
@@ -418,6 +419,8 @@ export interface ResolveEventsResult {
   backupRefreshedAt: Date | null
   backupUpdatedAt: Date | null
   networkFailure: FetchFailure | null
+  /** When the network request started. Null when the events do not come from the network. */
+  fetchedAt: Date | null
 }
 
 /**
@@ -439,6 +442,7 @@ export async function resolveEvents(planning: { url: string, fullId: string }, o
       backupRefreshedAt: backup ? backup.refreshedAt : null,
       backupUpdatedAt: backup ? backup.updatedAt : null,
       networkFailure: null,
+      fetchedAt: null,
     }
   }
 
@@ -462,7 +466,7 @@ export async function resolveEvents(planning: { url: string, fullId: string }, o
   }
 
   if (net.events) {
-    return { events: net.events, source: 'network', networkFailed: false, backupRefreshedAt: null, backupUpdatedAt: null, networkFailure: null }
+    return { events: net.events, source: 'network', networkFailed: false, backupRefreshedAt: null, backupUpdatedAt: null, networkFailure: null, fetchedAt: net.fetchedAt }
   }
 
   // Network failed, try DB fallback
@@ -474,6 +478,7 @@ export async function resolveEvents(planning: { url: string, fullId: string }, o
     backupRefreshedAt: backup ? backup.refreshedAt : null,
     backupUpdatedAt: backup ? backup.updatedAt : null,
     networkFailure: net.failure,
+    fetchedAt: null,
   }
 }
 

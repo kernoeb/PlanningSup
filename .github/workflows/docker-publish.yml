@@ -187,7 +187,7 @@ jobs:
     needs: [prepare]
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: testpass
           POSTGRES_USER: testuser
@@ -252,7 +252,7 @@ jobs:
     needs: [prepare, build]
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: testpass
           POSTGRES_USER: testuser
@@ -322,6 +322,9 @@ jobs:
       - name: Run integration tests
         run: BASE_URL=http://localhost:20000 bun test test/integration/api.test.ts test/integration/auth.routes.test.ts
 
+      - name: Run database tests
+        run: TEST_DATABASE_URL=postgresql://testuser:testpass@localhost:5432/planningsup_test bun test test/integration/db.test.ts --timeout 30000
+
       - name: Run API smoke tests
         run: |
           response=$(curl -s http://localhost:20000/api/ping)
@@ -348,7 +351,7 @@ jobs:
     needs: [prepare, build]
     services:
       postgres-auth:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: testpass
           POSTGRES_USER: testuser
@@ -454,7 +457,7 @@ jobs:
     if: needs.prepare.outputs.web_ui_changed == 'true'
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: testpass
           POSTGRES_USER: testuser

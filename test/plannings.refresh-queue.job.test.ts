@@ -49,7 +49,7 @@ describe('plannings-refresh-queue job', () => {
                 calls.deleted.push(fullId)
                 return Promise.resolve([]).then(onFulfilled, onRejected)
               },
-              // Only the success path deletes conditionally (requested_at <= locked_at).
+              // Deletes only when requested_at <= locked_at.
               returning() {
                 if (options.rerequestedDuringFetch) return Promise.resolve([])
                 calls.deleted.push(fullId)

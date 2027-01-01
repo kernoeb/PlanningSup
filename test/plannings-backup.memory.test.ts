@@ -54,7 +54,7 @@ describe('plannings backup in-memory state', () => {
     ]
 
     for (let i = 0; i < 2_000; i++) {
-      schedulePlanningBackupWrite(`p.${i}`, evts)
+      schedulePlanningBackupWrite(`p.${i}`, evts, new Date())
     }
 
     // Allow microtasks to flush in-flight promises.

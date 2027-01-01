@@ -5,7 +5,7 @@ import { planningsBackupTable, planningsRefreshStateTable, planningsTable } from
 import { jobsLogger } from '@api/utils/logger'
 import { enqueuePlanningRefreshBatch } from '@api/utils/plannings-backup'
 
-import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, eq, isNull, lt, or, sql } from 'drizzle-orm'
 
 import { sleepOrAbort } from './utils/abort'
 import { JOB_ID } from './utils/ids'
@@ -36,15 +36,17 @@ export async function runOnce(db: Database) {
     ))
     .limit(missingLimit)
 
+  // backup.updated_at only moves when the content changes, so staleness is the last successful refresh.
+  // Least recently attempted first: plannings that keep failing must not use up the limit.
   const staleRows = await db
     .select({ fullId: planningsBackupTable.planningFullId })
     .from(planningsBackupTable)
     .leftJoin(planningsRefreshStateTable, eq(planningsRefreshStateTable.planningFullId, planningsBackupTable.planningFullId))
     .where(and(
-      lt(planningsBackupTable.updatedAt, sql`now() - (${staleAfterHours} * interval '1 hour')`),
+      sql`coalesce(${planningsRefreshStateTable.lastSuccessAt}, ${planningsBackupTable.updatedAt}) < now() - (${staleAfterHours} * interval '1 hour')`,
       or(isNull(planningsRefreshStateTable.disabledUntil), lt(planningsRefreshStateTable.disabledUntil, sql`now()`)),
     ))
-    .orderBy(asc(planningsBackupTable.updatedAt))
+    .orderBy(sql`coalesce(greatest(${planningsRefreshStateTable.lastAttemptAt}, ${planningsRefreshStateTable.lastSuccessAt}), ${planningsBackupTable.updatedAt}) asc`)
     .limit(staleLimit)
 
   const ids = new Set<string>()

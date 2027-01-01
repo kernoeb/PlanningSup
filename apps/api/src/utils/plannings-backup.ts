@@ -30,16 +30,21 @@ function normalizeDescription(description: string) {
     .trim()
 }
 
+/** jsonb rejects NUL characters and lone surrogates. */
+function toJsonbText(text: string) {
+  return text.replaceAll('\0', '').toWellFormed()
+}
+
 function normalizeForBackup(events: BackupEvent[]): BackupEvent[] {
   // Ensure deterministic order for stable signatures and to prevent churn on upstream ordering changes.
   return events
     .map(e => ({
-      uid: e.uid,
-      summary: e.summary,
+      uid: toJsonbText(e.uid),
+      summary: toJsonbText(e.summary),
       startDate: e.startDate,
       endDate: e.endDate,
-      location: e.location,
-      description: normalizeDescription(e.description),
+      location: toJsonbText(e.location),
+      description: toJsonbText(normalizeDescription(e.description)),
     }))
     .sort((a, b) => {
       const sa = a.startDate.getTime()
@@ -73,35 +78,39 @@ export function getLastBackupWrite(): LastBackupWrite | null {
   return lastBackupWrite
 }
 
-export async function upsertPlanningBackup(targetDb: Database, planningFullId: string, events: BackupEvent[]) {
+export async function upsertPlanningBackup(targetDb: Database, planningFullId: string, events: BackupEvent[], fetchedAt: Date) {
   const payload = normalizeForBackup(events)
 
-  // Important: compute the signature from a canonicalized jsonb representation (not raw JSON text),
-  // otherwise insert and update can disagree and trigger pointless rewrites.
-  const signatureExpr = sql`md5(${JSON.stringify(payload)}::jsonb::text)`
+  // Through text: Bun SQL sends a JS string bound to jsonb as a JSON string, not an array.
+  const eventsExpr = sql`${JSON.stringify(payload)}::text::jsonb`
+  // Sign the canonical jsonb text, not the raw JSON: insert and update must agree.
+  const contentChanged = sql`${planningsBackupTable.signature} is distinct from excluded.signature`
 
   const details = await targetDb
     .insert(planningsBackupTable)
     .values({
       planningFullId,
-      events: payload,
-      signature: signatureExpr,
+      events: eventsExpr,
+      signature: sql`md5((${eventsExpr})::text)`,
+      fetchedAt,
     })
     .onConflictDoUpdate({
       target: planningsBackupTable.planningFullId,
       set: {
-        events: sql`excluded.events`,
-        signature: sql`md5(excluded.events::text)`,
-        updatedAt: sql`now()`,
+        // fetched_at moves even when the content is the same, or an older fetch could still win later.
+        events: sql`case when ${contentChanged} then excluded.events else ${planningsBackupTable.events} end`,
+        signature: sql`excluded.signature`,
+        updatedAt: sql`case when ${contentChanged} then now() else ${planningsBackupTable.updatedAt} end`,
+        fetchedAt: sql`excluded.fetched_at`,
       },
-      where: sql`${planningsBackupTable.signature} is distinct from md5(excluded.events::text)`,
+      where: sql`${planningsBackupTable.fetchedAt} is null or ${planningsBackupTable.fetchedAt} <= excluded.fetched_at`,
     })
-    .returning()
+    .returning({ changed: sql<boolean>`${planningsBackupTable.updatedAt} = now()` })
 
-  const changed = details.length > 0
+  const changed = details[0]?.changed ?? false
   elysiaLogger.info('Backup upsert for {fullId}: {status} ({nbEvents} events)', {
     fullId: planningFullId,
-    status: changed ? 'updated' : 'unchanged (signature match)',
+    status: changed ? 'updated' : details.length > 0 ? 'unchanged (signature match)' : 'skipped (newer fetch stored)',
     nbEvents: payload.length,
   })
 
@@ -150,7 +159,7 @@ function getWriteStateMaxKeys() {
 const writeState = new Map<string, {
   inFlight: Promise<void> | null
   lastWriteAt: number
-  pending: BackupEvent[] | null
+  pending: { events: BackupEvent[], fetchedAt: Date } | null
   lastTouchedAt: number
 }>()
 
@@ -168,7 +177,7 @@ function pruneWriteState(now: number, ttlMs: number, maxKeys: number) {
   }
 }
 
-export function schedulePlanningBackupWrite(planningFullId: string, events: BackupEvent[]) {
+export function schedulePlanningBackupWrite(planningFullId: string, events: BackupEvent[], fetchedAt: Date) {
   const now = Date.now()
   const maxKeys = getWriteStateMaxKeys()
   pruneWriteState(now, getWriteStateTtlMs(), maxKeys)
@@ -182,7 +191,7 @@ export function schedulePlanningBackupWrite(planningFullId: string, events: Back
 
   const state = existing ?? { inFlight: null, lastWriteAt: 0, pending: null, lastTouchedAt: now }
 
-  state.pending = events
+  state.pending = { events, fetchedAt }
   state.lastTouchedAt = now
   writeState.set(planningFullId, state)
 
@@ -213,7 +222,7 @@ export function schedulePlanningBackupWrite(planningFullId: string, events: Back
       writeState.set(planningFullId, current)
 
       try {
-        await upsertPlanningBackup(db, planningFullId, payload)
+        await upsertPlanningBackup(db, planningFullId, payload.events, payload.fetchedAt)
       } catch (error) {
         elysiaLogger.warn('Async backup write failed for planning {fullId}: {error}', { fullId: planningFullId, error })
       }
@@ -372,7 +381,7 @@ export function keepPlanningBackupFresh(planningFullId: string, result: ResolveE
     void markPlanningRefreshSuccess(planningFullId).catch((error) => {
       elysiaLogger.warn('Failed to mark planning refresh success for {fullId}: {error}', { fullId: planningFullId, error })
     })
-    if (result.events) schedulePlanningBackupWrite(planningFullId, result.events)
+    if (result.events && result.fetchedAt) schedulePlanningBackupWrite(planningFullId, result.events, result.fetchedAt)
     return
   }
 
