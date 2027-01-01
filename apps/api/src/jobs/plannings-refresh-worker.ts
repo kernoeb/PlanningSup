@@ -5,37 +5,27 @@ import process from 'process'
 
 import { jobsLogger } from '@api/utils/logger'
 
+import { untilAbort } from './utils/abort'
 import { JOB_ID } from './utils/ids'
 import { registerJobPoke } from './utils/poke'
 import { updateJobRuntime } from './utils/runtime'
 
-function sleep(ms: number) {
-  return new Promise<void>(resolve => setTimeout(resolve, ms))
-}
-
-function waitForAbort(signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve()
-    signal.addEventListener('abort', () => resolve(), { once: true })
-  })
-}
-
 function createWakeup() {
-  let resolve: (() => void) | null = null
-  let promise = new Promise<void>((r) => {
-    resolve = r
-  })
+  let wake: (() => void) | null = null
 
   return {
     poke() {
-      resolve?.()
-      promise = new Promise<void>((r) => {
-        resolve = r
-      })
+      wake?.()
     },
-    async wait(ms: number, signal: AbortSignal) {
-      if (signal.aborted) return
-      await Promise.race([promise, sleep(ms), waitForAbort(signal)])
+    wait(ms: number, signal: AbortSignal) {
+      return untilAbort(signal, (done) => {
+        wake = done
+        const timer = setTimeout(done, ms)
+        return () => {
+          wake = null
+          clearTimeout(timer)
+        }
+      })
     },
   }
 }

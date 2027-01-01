@@ -7,25 +7,10 @@ import { enqueuePlanningRefreshBatch } from '@api/utils/plannings-backup'
 
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 
+import { sleepOrAbort } from './utils/abort'
 import { JOB_ID } from './utils/ids'
 import { isInQuietHours } from './utils/quiet-hours'
 import { updateJobRuntime } from './utils/runtime'
-
-function sleep(ms: number) {
-  return new Promise<void>(resolve => setTimeout(resolve, ms))
-}
-
-function waitForAbort(signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve()
-    signal.addEventListener('abort', () => resolve(), { once: true })
-  })
-}
-
-async function sleepOrAbort(ms: number, signal: AbortSignal) {
-  if (signal.aborted) return
-  await Promise.race([sleep(ms), waitForAbort(signal)])
-}
 
 function envNumber(key: string, fallback: number) {
   const raw = Bun.env[key]
