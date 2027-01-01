@@ -207,6 +207,16 @@ describe('GET /ics', () => {
     expect(fetchCount).toBe(1)
   })
 
+  it('serves the database backup when the network fails', async () => {
+    ;(first as any).url = urls.error
+    const event = { uid: 'evt-db', summary: 'Backup CM', startDate: new Date('2025-01-01T10:00:00Z'), endDate: new Date('2025-01-01T12:00:00Z'), location: '', description: '' }
+    // Like the jsonb column, which gives dates back as text.
+    backupStore[first.fullId] = { events: JSON.parse(JSON.stringify([event])), updatedAt: new Date() }
+    const res = await get(`p=${encodeURIComponent(first.fullId)}`)
+    expect(res.status).toBe(200)
+    expect(parseVevents(await res.text())).toMatchObject([{ uid: 'evt-db', dtstart: '20250101T100000Z' }])
+  })
+
   it('returns 503 when a planning has no events at all', async () => {
     ;(second as any).url = urls.error
     const res = await get(`p=${encodeURIComponent(`${first.fullId},${second.fullId}`)}`)

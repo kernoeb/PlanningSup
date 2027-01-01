@@ -283,7 +283,8 @@ export async function getBackupEvents(planningFullId: string): Promise<BackupEve
     const refreshedAt = refreshState?.lastSuccessAt ?? backup.updatedAt
 
     return {
-      events: backup.events,
+      // jsonb stores dates as text, whatever the column type says.
+      events: backup.events.map(e => ({ ...e, startDate: new Date(e.startDate), endDate: new Date(e.endDate) })),
       refreshedAt,
       updatedAt: backup.updatedAt,
     }
