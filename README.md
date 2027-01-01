@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://planningsup.app"><img src="apps/web/public/icon.png" width="128" height="128" alt="PlanningSup"></a>
+  <a href="https://planningsup.app"><img src=".github/icon-rounded.png" width="128" height="128" alt="PlanningSup"></a>
 </p>
 
 <h1 align="center">PlanningSup</h1>
