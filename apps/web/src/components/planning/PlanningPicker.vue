@@ -37,9 +37,9 @@ export interface PlanningRow {
 }
 
 // A virtual list row can be either a group header or a planning row
-type VirtualRow
-  = | { type: 'group', group: string }
-    | { type: 'row', data: PlanningRow }
+type VirtualRow =
+  | { type: 'group', group: string }
+  | { type: 'row', data: PlanningRow }
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const searchInputRef = ref<HTMLInputElement | null>(null)
@@ -163,8 +163,7 @@ function onCustomGroupDetailsToggle(e: Event) {
 const selectedCustomGroups = computed(() => {
   // check that every planning inside a group is selected inside safePlanningIds
   const selectedGroups = customGroups.value.filter(group =>
-    group.plannings.every(planningId => safePlanningIds.value.includes(planningId)),
-  )
+    group.plannings.every(planningId => safePlanningIds.value.includes(planningId)))
   return selectedGroups.map(group => group.id)
 })
 

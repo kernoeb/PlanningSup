@@ -79,8 +79,7 @@ function createPlanningDataStore(): PlanningDataStore {
     const counts = Object.fromEntries(currentPlanningOrder.map(id => [id, byId[id]?.length ?? 0]))
 
     const globalHead = events.value.slice(0, 30).map(e =>
-      `${e.fullId}|${e.uid}|${String(e.startDate)}|${String(e.endDate)}`,
-    )
+      `${e.fullId}|${e.uid}|${String(e.startDate)}|${String(e.endDate)}`)
 
     const head: string[] = []
     for (const id of currentPlanningOrder) {
@@ -221,8 +220,7 @@ function createPlanningDataStore(): PlanningDataStore {
                 onlyDb: 'true',
                 ...settings.queryParams.value,
               },
-            }),
-          ),
+            })),
         )
 
         // Ignore outdated responses

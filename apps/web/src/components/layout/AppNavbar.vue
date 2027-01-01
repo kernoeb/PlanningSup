@@ -55,11 +55,9 @@ const selectedSummaryLabel = computed(() => {
 const selectedPlanningItems = computed(() =>
   planningFullIds.value
     .filter(Boolean)
-    .map(fullId => ({ fullId, label: titles.value[fullId] ?? '...' })),
-)
+    .map(fullId => ({ fullId, label: titles.value[fullId] ?? '...' })))
 const selectedTitlesTooltip = computed(() =>
-  selectedPlanningItems.value.map(i => i.label).join(' + '),
-)
+  selectedPlanningItems.value.map(i => i.label).join(' + '))
 const desktopBadgeTooltip = computed(() => (selectedCount.value > 1 ? selectedTitlesTooltip.value : undefined))
 
 const planningPicker = useTemplateRef('planningPicker')

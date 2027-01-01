@@ -1,14 +1,14 @@
 import type { JobId } from './ids'
 
-export type JobRuntimeState
-  = | 'starting'
-    | 'idle'
-    | 'working'
-    | 'paused'
-    | 'quiet_hours'
-    | 'stopped'
-    | 'exited'
-    | 'crashed'
+export type JobRuntimeState =
+  | 'starting'
+  | 'idle'
+  | 'working'
+  | 'paused'
+  | 'quiet_hours'
+  | 'stopped'
+  | 'exited'
+  | 'crashed'
 
 export interface JobRuntime {
   state: JobRuntimeState
