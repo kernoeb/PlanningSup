@@ -415,10 +415,12 @@ export async function enqueuePlanningRefreshBatch(planningFullIds: string[], pri
             else least(100, greatest(${planningsRefreshQueueTable.priority}, excluded.priority))
           end
         `,
+        // A row being fetched keeps its date, or the worker takes this for a user request and never gives up.
         requestedAt: sql`
           case
             when ${planningsRefreshQueueTable.lastError} like 'http_4%' then ${planningsRefreshQueueTable.requestedAt}
             when ${planningsRefreshQueueTable.lastError} = 'max_attempts' then ${planningsRefreshQueueTable.requestedAt}
+            when ${planningsRefreshQueueTable.lockedAt} is not null then ${planningsRefreshQueueTable.requestedAt}
             else excluded.requested_at
           end
         `,

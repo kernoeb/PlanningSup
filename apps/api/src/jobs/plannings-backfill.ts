@@ -36,14 +36,15 @@ export async function runOnce(db: Database) {
     ))
     .limit(missingLimit)
 
-  // backup.updated_at only moves when the content changes, so staleness is the last successful refresh.
+  // updated_at only moves when the content changes, and last_success_at is set even if the save fails.
+  // So staleness is fetched_at, which older rows do not have yet.
   // Least recently attempted first: plannings that keep failing must not use up the limit.
   const staleRows = await db
     .select({ fullId: planningsBackupTable.planningFullId })
     .from(planningsBackupTable)
     .leftJoin(planningsRefreshStateTable, eq(planningsRefreshStateTable.planningFullId, planningsBackupTable.planningFullId))
     .where(and(
-      sql`coalesce(${planningsRefreshStateTable.lastSuccessAt}, ${planningsBackupTable.updatedAt}) < now() - (${staleAfterHours} * interval '1 hour')`,
+      sql`coalesce(${planningsBackupTable.fetchedAt}, ${planningsRefreshStateTable.lastSuccessAt}, ${planningsBackupTable.updatedAt}) < now() - (${staleAfterHours} * interval '1 hour')`,
       or(isNull(planningsRefreshStateTable.disabledUntil), lt(planningsRefreshStateTable.disabledUntil, sql`now()`)),
     ))
     .orderBy(sql`coalesce(greatest(${planningsRefreshStateTable.lastAttemptAt}, ${planningsRefreshStateTable.lastSuccessAt}), ${planningsBackupTable.updatedAt}) asc`)

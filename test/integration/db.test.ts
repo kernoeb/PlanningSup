@@ -118,6 +118,17 @@ describe('backfill', () => {
     expect(await queuedIds()).toEqual([ids[42]!])
   })
 
+  it('retries a planning whose refresh succeeded but whose backup was not saved', async () => {
+    await client`insert into plannings_backup (planning_full_id, events, signature, updated_at, fetched_at)
+      select full_id, '[]', 'x', now() - interval '30 days', now() - interval '1 hour' from plannings`
+    await client`insert into plannings_refresh_state (planning_full_id, last_attempt_at, last_success_at)
+      select full_id, now() - interval '1 hour', now() - interval '1 hour' from plannings`
+    await client`update plannings_backup set fetched_at = now() - interval '7 hours' where planning_full_id = ${ids[42]!}`
+
+    await backfill.runOnce(db)
+    expect(await queuedIds()).toEqual([ids[42]!])
+  })
+
   it('reaches every planning, even when many keep failing', async () => {
     await client`insert into plannings_backup (planning_full_id, events, signature, updated_at)
       select full_id, '[]', 'x', now() - interval '30 days' from plannings`
@@ -223,6 +234,14 @@ describe('refresh queue', () => {
         return fail()
       })
       expect(result).toEqual({ disabled: null, rows: [{ attempts: 0, locked_at: null }] })
+    })
+
+    it(`gives up after ${name}, even when the backfill runs during the fetch`, async () => {
+      const result = await drainOnce(ids[0]!, maxAttempts, async () => {
+        await backup.enqueuePlanningRefreshBatch([ids[0]!], 1)
+        return fail()
+      })
+      expect(result).toEqual({ disabled: true, rows: [] })
     })
   }
 })
