@@ -7,6 +7,7 @@ import type { JobContext } from './utils/types'
 import config from '@api/config'
 import { jobsLogger } from '@api/utils/logger'
 
+import { sleepOrAbort, untilAbort } from './utils/abort'
 import { JOB_ID } from './utils/ids'
 import { formatQuietHours, isInQuietHours, parseQuietHours } from './utils/quiet-hours'
 import { getJobRuntimeSnapshot, updateJobRuntime } from './utils/runtime'
@@ -27,17 +28,6 @@ interface JobModule {
 
 function toPrettyName(id: string) {
   return id.replace(SEPARATOR_RE, ' ')
-}
-
-function waitForAbort(signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve()
-    signal.addEventListener('abort', () => resolve(), { once: true })
-  })
-}
-
-function sleep(ms: number) {
-  return new Promise<void>(resolve => setTimeout(resolve, ms))
 }
 
 let started = false
@@ -61,7 +51,7 @@ async function waitForResumeOrStop(signal: AbortSignal) {
     if (signal.aborted) return
     if (!paused) return
     ensureResumePromise()
-    await Promise.race([resumePromise, waitForAbort(signal)])
+    await untilAbort(signal, done => void resumePromise.then(done))
   }
 }
 
@@ -262,7 +252,7 @@ export function startJobs(db: Database): JobsControls {
         const jitter = Bun.env.NODE_ENV === 'test' ? 0 : Math.floor(Math.random() * 500)
         const delay = Math.min(maxBackoffMs, backoffMs) + jitter
         jobsLogger.warn('Restarting job {name} in {delay}ms', { name: job.name, delay })
-        await Promise.race([sleep(delay), waitForAbort(ac.signal)])
+        await sleepOrAbort(delay, ac.signal)
         backoffMs = Math.min(maxBackoffMs, backoffMs * 2)
       }
 
