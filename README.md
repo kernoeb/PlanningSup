@@ -10,9 +10,6 @@
 
 <p align="center">
   <a href="https://github.com/kernoeb/PlanningSup/releases"><img src="https://badgen.net/github/release/kernoeb/PlanningSup" alt="Dernière version"></a>
-  <a href="https://deepscan.io/dashboard#view=project&tid=12018&pid=22093&bid=649211">
-    <img src="https://deepscan.io/api/teams/12018/projects/22093/branches/649211/badge/grade.svg" alt="DeepScan grade">
-  </a>
 </p>
 
 ![img.png](apps/web/public/screenshots/wide.png)
