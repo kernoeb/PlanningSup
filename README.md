@@ -9,7 +9,7 @@
 <h4 align="center">Un planning universitaire moderne réalisé par <a href="https://github.com/kernoeb" target="_blank">@kernoeb</a>.</h4>
 
 <p align="center">
-  <a href="https://github.com/kernoeb/PlanningSup/releases"><img src="https://img.shields.io/github/v/release/kernoeb/planningsup"></a>
+  <a href="https://github.com/kernoeb/PlanningSup/releases"><img src="https://badgen.net/github/release/kernoeb/PlanningSup" alt="Dernière version"></a>
   <a href="https://deepscan.io/dashboard#view=project&tid=12018&pid=22093&bid=649211">
     <img src="https://deepscan.io/api/teams/12018/projects/22093/branches/649211/badge/grade.svg" alt="DeepScan grade">
   </a>
@@ -125,6 +125,6 @@ TRUSTED_ORIGINS=https://planningsup.app
 
 Si vous souhaitez me faire un petit don :
 
-[![PayPal](https://img.shields.io/badge/Donate-💵-yellow.svg?style=for-the-badge&label=PayPal)](https://www.paypal.com/paypalme/kernoeb)
+[![PayPal](https://badgen.net/badge/PayPal/Donate/yellow?icon=paypal&scale=1.4)](https://www.paypal.com/paypalme/kernoeb)
 
-[![Support me on Buy Me a Coffee](https://img.shields.io/badge/Support%20me-☕-orange.svg?style=for-the-badge&label=Buy%20me%20a%20coffee)](https://www.buymeacoffee.com/kernoeb)
+[![Support me on Buy Me a Coffee](https://badgen.net/badge/Buy%20me%20a%20coffee/Support%20me/orange?icon=buymeacoffee&scale=1.4)](https://www.buymeacoffee.com/kernoeb)
