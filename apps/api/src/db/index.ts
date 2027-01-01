@@ -32,7 +32,15 @@ logger.info('Database connected.')
 
 if (!config.noMigrateDatabase) {
   logger.info('Running migrations if needed...')
-  await migrate(db, { migrationsFolder: './drizzle' })
+  // migrate() takes no lock: two instances starting together would run the same files.
+  const lock = await client.reserve()
+  try {
+    await lock`select pg_advisory_lock(hashtext('planningsup:migrate'))`
+    await migrate(db, { migrationsFolder: './drizzle' })
+  } finally {
+    await lock`select pg_advisory_unlock(hashtext('planningsup:migrate'))`
+    lock.release()
+  }
   logger.info('Migrations complete.')
 }
 

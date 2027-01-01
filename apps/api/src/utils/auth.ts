@@ -9,7 +9,6 @@ import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { createAuthMiddleware } from 'better-auth/api'
 import { customSession } from 'better-auth/plugins'
-import { and, eq, ne } from 'drizzle-orm'
 import * as z from 'zod'
 import { userAdditionalFields } from './auth-fields'
 import { createPrefsMetaHooks, mergePrefsMeta } from './prefs-meta'
@@ -123,24 +122,6 @@ function createAuth() {
         clientSecret: config.auth.discord.clientSecret!,
         prompt: 'consent',
         overrideUserInfoOnSignIn: true,
-        async mapProfileToUser(profile) {
-          if (profile.email) {
-            await db
-              .update(schema.user)
-              .set({
-                image: profile.image_url,
-              })
-              .where(
-                and(
-                  eq(schema.user.email, profile.email),
-                  ne(schema.user.image, profile.image_url),
-                ),
-              )
-          }
-          // Only here for the image refresh above: better-auth already maps
-          // name/email/image/emailVerified, and a returned object overrides them.
-          return {}
-        },
       },
       github: {
         clientId: config.auth.github.clientId!,

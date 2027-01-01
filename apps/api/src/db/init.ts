@@ -9,6 +9,8 @@ export async function init(db: Database) {
 
   // Build the complete list of leaf plannings from resources
   const allFlat = plannings.flatMap(p => p.flatten)
+  // Syncing an empty list would delete every planning, and its backup with it.
+  if (allFlat.length === 0) throw new Error('No plannings found in resources, refusing to start')
 
   // Track duplicates by fullId and keep the first occurrence for upsert
   type Flat = typeof allFlat[number]
@@ -93,14 +95,9 @@ export async function init(db: Database) {
 
   // Delete rows that no longer exist in resources (use unique set of IDs)
   const fullIds = uniqueFlat.map(f => f.fullId)
-  if (fullIds.length > 0) {
-    const details = await db.delete(planningsTable).where(not(inArray(planningsTable.fullId, fullIds))).returning()
-    if (details.length > 0) {
-      logger.info(`Deleted ${details.length} planning(s) no longer present in resources.`)
-    }
-  } else {
-    // If no resources are present, clear the table
-    await db.delete(planningsTable)
+  const deleted = await db.delete(planningsTable).where(not(inArray(planningsTable.fullId, fullIds))).returning()
+  if (deleted.length > 0) {
+    logger.info(`Deleted ${deleted.length} planning(s) no longer present in resources.`)
   }
 
   logger.info('Sync complete.')

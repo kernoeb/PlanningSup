@@ -227,6 +227,7 @@ async function runIntegrationTests(config: IntegrationTestConfig): Promise<{ suc
 
   // Set up environment variables
   process.env.BASE_URL = "http://localhost:20000";
+  process.env.TEST_DATABASE_URL = "postgresql://testuser:testpass@localhost:5433/planningsup_test";
 
   const testStart = Date.now();
 
@@ -236,6 +237,7 @@ async function runIntegrationTests(config: IntegrationTestConfig): Promise<{ suc
     const testFiles = [
       "test/integration/api.test.ts",
       "test/integration/auth.routes.test.ts",
+      "test/integration/db.test.ts",
     ];
 
     const testArgs = [

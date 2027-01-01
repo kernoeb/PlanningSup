@@ -56,7 +56,7 @@ The Docker workflow now includes comprehensive integration testing:
 - **Playwright**: Uses `playwright.config.ts` for E2E tests in `test/e2e/`
 - **Test Files**: Located in `test/integration/` and `test/e2e/`
 - **Application URL**: `http://localhost:20000`
-- **Database**: PostgreSQL 17 with test credentials
+- **Database**: PostgreSQL 18 with test credentials
 
 ### Benefits
 

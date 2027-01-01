@@ -1,4 +1,5 @@
 import type { Database } from '@api/db'
+import type { planningsRefreshStateTable as RefreshStateTable } from '@api/db/schemas/plannings'
 import type { FetchEventsDetailedResult } from '@api/utils/events'
 
 import process from 'process'
@@ -47,7 +48,7 @@ export interface DrainResult {
 
 export async function drainRefreshQueue(db: Database, deps: {
   fetchEvents: (url: string) => Promise<FetchEventsDetailedResult>
-  upsertPlanningBackup: (db: Database, planningFullId: string, events: Array<{ uid: string, summary: string, startDate: Date, endDate: Date, location: string, description: string }>) => Promise<{ changed: boolean, nbEvents: number }>
+  upsertPlanningBackup: (db: Database, planningFullId: string, events: Array<{ uid: string, summary: string, startDate: Date, endDate: Date, location: string, description: string }>, fetchedAt: Date) => Promise<{ changed: boolean, nbEvents: number }>
   planningUrlById: ReadonlyMap<string, string>
 }, signal?: AbortSignal, options?: {
   batchSize?: number
@@ -71,6 +72,48 @@ export async function drainRefreshQueue(db: Database, deps: {
   const start = Date.now()
 
   const totals: DrainResult = { picked: 0, deleted: 0, requeued: 0, failed: 0 }
+
+  // A request made during the fetch moved requested_at past locked_at: keep the row for it.
+  const finishRow = async (tx: Pick<Database, 'delete' | 'update'>, planningFullId: string) => {
+    const removed = await tx
+      .delete(planningsRefreshQueueTable)
+      .where(and(
+        eq(planningsRefreshQueueTable.planningFullId, planningFullId),
+        lte(planningsRefreshQueueTable.requestedAt, planningsRefreshQueueTable.lockedAt),
+      ))
+      .returning({ planningFullId: planningsRefreshQueueTable.planningFullId })
+    if (removed.length > 0) return true
+    await tx
+      .update(planningsRefreshQueueTable)
+      .set({ lockedAt: null, lockOwner: null, attempts: 0, lastError: null })
+      .where(eq(planningsRefreshQueueTable.planningFullId, planningFullId))
+    return false
+  }
+
+  // Disables the planning and drops its row, unless a newer request asked for another try.
+  const giveUp = async (planningFullId: string, state: Pick<typeof RefreshStateTable.$inferInsert, 'lastFailureKind' | 'lastError'> & { interval: string, firstFailures: number }) => {
+    const finished = await db.transaction(async (tx) => {
+      if (!await finishRow(tx, planningFullId)) return false
+      const values = {
+        disabledUntil: sql`now() + (${state.interval}::interval)`,
+        lastFailureKind: state.lastFailureKind,
+        lastError: state.lastError,
+        lastAttemptAt: sql`now()`,
+        updatedAt: sql`now()`,
+      }
+      await tx
+        .insert(planningsRefreshStateTable)
+        .values({ planningFullId, consecutiveFailures: state.firstFailures, ...values })
+        .onConflictDoUpdate({
+          target: planningsRefreshStateTable.planningFullId,
+          set: { ...values, consecutiveFailures: sql`${planningsRefreshStateTable.consecutiveFailures} + 1` },
+        })
+      return true
+    })
+    totals.failed++
+    if (finished) totals.deleted++
+    else totals.requeued++
+  }
 
   for (;;) {
     if (signal?.aborted) return totals
@@ -137,70 +180,26 @@ export async function drainRefreshQueue(db: Database, deps: {
         }
 
         try {
-          const { events, failure } = await deps.fetchEvents(url)
+          const { events, failure, fetchedAt } = await deps.fetchEvents(url)
           if (!events) {
             if (attemptNumber >= maxAttempts) {
-              await db.transaction(async (tx) => {
-                const interval = disabledUntilForFailure(failure)
-                await tx
-                  .insert(planningsRefreshStateTable)
-                  .values({
-                    planningFullId: row.planningFullId,
-                    disabledUntil: sql`now() + (${interval}::interval)`,
-                    consecutiveFailures: attemptNumber,
-                    lastFailureKind: failure?.kind ?? 'max_attempts',
-                    lastError: 'max_attempts',
-                    lastAttemptAt: sql`now()`,
-                    updatedAt: sql`now()`,
-                  })
-                  .onConflictDoUpdate({
-                    target: planningsRefreshStateTable.planningFullId,
-                    set: {
-                      disabledUntil: sql`now() + (${interval}::interval)`,
-                      consecutiveFailures: sql`${planningsRefreshStateTable.consecutiveFailures} + 1`,
-                      lastFailureKind: failure?.kind ?? 'max_attempts',
-                      lastError: 'max_attempts',
-                      lastAttemptAt: sql`now()`,
-                      updatedAt: sql`now()`,
-                    },
-                  })
-                await tx.delete(planningsRefreshQueueTable).where(eq(planningsRefreshQueueTable.planningFullId, row.planningFullId))
+              await giveUp(row.planningFullId, {
+                interval: disabledUntilForFailure(failure),
+                firstFailures: attemptNumber,
+                lastFailureKind: failure?.kind ?? 'max_attempts',
+                lastError: 'max_attempts',
               })
-              totals.failed++
-              totals.deleted++
               continue
             }
 
             if (failure?.kind === 'http_4xx') {
               const status = Number.isFinite(failure.status ?? Number.NaN) ? (failure.status as number) : 400
-              await db.transaction(async (tx) => {
-                const interval = disabledUntilForFailure(failure)
-                await tx
-                  .insert(planningsRefreshStateTable)
-                  .values({
-                    planningFullId: row.planningFullId,
-                    disabledUntil: sql`now() + (${interval}::interval)`,
-                    consecutiveFailures: sql`1`,
-                    lastFailureKind: failure.kind,
-                    lastError: `http_${status}`,
-                    lastAttemptAt: sql`now()`,
-                    updatedAt: sql`now()`,
-                  })
-                  .onConflictDoUpdate({
-                    target: planningsRefreshStateTable.planningFullId,
-                    set: {
-                      disabledUntil: sql`now() + (${interval}::interval)`,
-                      consecutiveFailures: sql`${planningsRefreshStateTable.consecutiveFailures} + 1`,
-                      lastFailureKind: failure.kind,
-                      lastError: `http_${status}`,
-                      lastAttemptAt: sql`now()`,
-                      updatedAt: sql`now()`,
-                    },
-                  })
-                await tx.delete(planningsRefreshQueueTable).where(eq(planningsRefreshQueueTable.planningFullId, row.planningFullId))
+              await giveUp(row.planningFullId, {
+                interval: disabledUntilForFailure(failure),
+                firstFailures: 1,
+                lastFailureKind: failure.kind,
+                lastError: `http_${status}`,
               })
-              totals.failed++
-              totals.deleted++
               continue
             }
 
@@ -248,24 +247,9 @@ export async function drainRefreshQueue(db: Database, deps: {
             continue
           }
 
-          await deps.upsertPlanningBackup(db, row.planningFullId, events)
-          // A request made during the fetch moved requested_at past locked_at: keep the row for it.
-          const removed = await db
-            .delete(planningsRefreshQueueTable)
-            .where(and(
-              eq(planningsRefreshQueueTable.planningFullId, row.planningFullId),
-              lte(planningsRefreshQueueTable.requestedAt, planningsRefreshQueueTable.lockedAt),
-            ))
-            .returning({ planningFullId: planningsRefreshQueueTable.planningFullId })
-          if (removed.length > 0) {
-            totals.deleted++
-          } else {
-            await db
-              .update(planningsRefreshQueueTable)
-              .set({ lockedAt: null, lockOwner: null, attempts: 0, lastError: null })
-              .where(eq(planningsRefreshQueueTable.planningFullId, row.planningFullId))
-            totals.requeued++
-          }
+          await deps.upsertPlanningBackup(db, row.planningFullId, events, fetchedAt)
+          if (await finishRow(db, row.planningFullId)) totals.deleted++
+          else totals.requeued++
           await db
             .insert(planningsRefreshStateTable)
             .values({
@@ -293,33 +277,12 @@ export async function drainRefreshQueue(db: Database, deps: {
         } catch (error) {
           if (attemptNumber >= maxAttempts) {
             jobsLogger.warn('Giving up refreshing planning {fullId} after max attempts: {error}', { fullId: row.planningFullId, error })
-            await db.transaction(async (tx) => {
-              await tx
-                .insert(planningsRefreshStateTable)
-                .values({
-                  planningFullId: row.planningFullId,
-                  disabledUntil: sql`now() + interval '6 hours'`,
-                  consecutiveFailures: attemptNumber,
-                  lastFailureKind: 'max_attempts',
-                  lastError: String(error),
-                  lastAttemptAt: sql`now()`,
-                  updatedAt: sql`now()`,
-                })
-                .onConflictDoUpdate({
-                  target: planningsRefreshStateTable.planningFullId,
-                  set: {
-                    disabledUntil: sql`now() + interval '6 hours'`,
-                    consecutiveFailures: sql`${planningsRefreshStateTable.consecutiveFailures} + 1`,
-                    lastFailureKind: 'max_attempts',
-                    lastError: String(error),
-                    lastAttemptAt: sql`now()`,
-                    updatedAt: sql`now()`,
-                  },
-                })
-              await tx.delete(planningsRefreshQueueTable).where(eq(planningsRefreshQueueTable.planningFullId, row.planningFullId))
+            await giveUp(row.planningFullId, {
+              interval: '6 hours',
+              firstFailures: attemptNumber,
+              lastFailureKind: 'max_attempts',
+              lastError: String(error),
             })
-            totals.failed++
-            totals.deleted++
             continue
           }
 

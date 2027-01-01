@@ -25,6 +25,8 @@ export const planningsBackupTable = pgTable('plannings_backup', {
     description: string
   }[]>().notNull(),
   signature: text('signature').notNull(),
+  // When the request for these events started. An older fetch must not replace a newer one.
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [
   index('plannings_backup_latest_updated_at_idx').on(table.updatedAt),

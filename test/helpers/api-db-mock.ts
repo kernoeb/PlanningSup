@@ -95,11 +95,13 @@ export function installApiDbMock() {
           // plannings backup upsert
           if (builder._values && 'planningFullId' in builder._values && 'events' in builder._values) {
             const fullId = builder._values.planningFullId as string
-            const nextEvents = builder._values.events as CalEvent[]
+            // The events are bound as JSON text inside a sql`` expression.
+            const json = builder._values.events.queryChunks.find((chunk: unknown) => typeof chunk === 'string')
+            const nextEvents = JSON.parse(json) as CalEvent[]
             const prev = state.backupStore[fullId]?.events
             const changed = JSON.stringify(prev ?? null) !== JSON.stringify(nextEvents)
             state.backupStore[fullId] = { events: nextEvents, updatedAt: new Date() }
-            return changed ? [{ planningFullId: fullId }] : []
+            return [{ changed }]
           }
 
           return []
